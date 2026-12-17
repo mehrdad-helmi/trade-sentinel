@@ -1,3 +1,11 @@
+import {
+  sign,
+  levels,
+  defaults,
+  type Options,
+  type Side,
+  type Result,
+} from "./model.ts";
 import ta from "technicalindicators";
 export const periods = {
   "5m": 300,
@@ -16,14 +24,19 @@ export type Bar = {
   volume: number;
 };
 export type History = Record<Frame, Bar[]>;
-export function parse(raw: any, step: number, now: number): Bar[] {
+export function parse(
+  raw: any,
+  step: number,
+  now: number,
+  minimum = 215,
+): Bar[] {
   const keys = ["t", "o", "h", "l", "c", "v"];
   if (
     raw.s !== "ok" ||
     !keys.every(
       (k) => Array.isArray(raw[k]) && raw[k].length === raw.t.length,
     ) ||
-    raw.t.length < 215
+    raw.t.length < minimum
   )
     throw Error("Incomplete history");
   const bars: Bar[] = raw.t.map((time: number, i: number) => {
@@ -79,7 +92,20 @@ export function indicators(bars: Bar[], seconds: number) {
     )
     .filter((i) => i >= bars.length - 40);
   const [a, b] = peaks.slice(-2);
+  const [i, j] = bars
+    .map((c, k) =>
+      k > 0 &&
+      k < bars.length - 1 &&
+      c.low < bars[k - 1].low &&
+      c.low < bars[k + 1].low
+        ? k
+        : -1,
+    )
+    .filter((k) => k >= Math.max(14, bars.length - 40))
+    .slice(-2);
   return {
+    bullish:
+      i != null && bars[j].low < bars[i].low && rsi[j - 14] > rsi[i - 14],
     close: last.close,
     rsi: rsi.at(-1)!,
     hist: macd.histogram!,
@@ -133,6 +159,7 @@ export function evaluate(
   frame: "1h" | "15m",
   m: Metrics,
   r: ReturnType<typeof rules>,
+  opts: Options = defaults(r.level),
 ): State {
   const c = bars.at(-1)!,
     prev = bars.at(-2)!,
@@ -140,15 +167,16 @@ export function evaluate(
   const active = s.stage === "Breakout" || s.stage === "Retest";
   if (frame === "1h" && c.close < r.stop && (active || s.stage === "Confirmed"))
     return { stage: "Invalidated" };
-  if (active && time - s.started! >= 43200) return { stage: "Expired" };
+  if (active && time - s.started! >= opts.hours * 3600)
+    return { stage: "Expired" };
   if (!active) {
     if (
       frame === "1h" &&
       prev.close <= r.trigger &&
       c.close > r.trigger &&
       c.close > c.open &&
-      m.relative >= 1.5 &&
-      m.body >= 0.6
+      m.relative >= opts.volume &&
+      m.body >= opts.body / 100
     )
       return { stage: "Breakout", started: time };
     return s;
@@ -193,8 +221,19 @@ export function replay(
   level: number,
   initial: State = { stage: "Watching" },
   since = now - 48 * 3600,
+  side: Side = "Long",
+  opts: Options = defaults(level),
 ) {
-  const r = rules(level),
+  const limits = levels(opts, side);
+  const r =
+      side === "Long"
+        ? rules(level)
+        : {
+            level: -limits.level,
+            trigger: -limits.trigger,
+            low: -limits.high,
+            stop: -limits.stop,
+          },
     events: Event[] = [];
   const closed = (f: Frame) => h[f].filter((b) => b.time + periods[f] <= now);
   const jobs = (["1h", "15m"] as const)
@@ -208,10 +247,96 @@ export function replay(
   let state = initial;
   for (const { f, c, i, arr, time } of jobs) {
     const bars = arr.slice(0, i + 1);
-    const next = evaluate(state, bars, f, indicators(bars, periods[f]), r);
+    if (f === "15m" && state.stage !== "Breakout" && state.stage !== "Retest")
+      continue;
+    // Mirror price and momentum for shorts so pivot and timing rules stay identical.
+    const m = indicators(bars.slice(-360), periods[f]);
+    const recent = bars.slice(-3);
+    const next =
+      side === "Long"
+        ? evaluate(state, recent, f, m, r, opts)
+        : evaluate(
+            state,
+            recent.map((b) => ({
+              ...b,
+              open: -b.open,
+              close: -b.close,
+              high: -b.low,
+              low: -b.high,
+            })),
+            f,
+            {
+              ...m,
+              rsi: 100 - m.rsi,
+              hist: -m.hist,
+              ema20: -m.ema20,
+              divergence: m.bullish,
+            },
+            r,
+            opts,
+          );
     if (next.stage !== state.stage)
       events.push({ stage: next.stage, time, price: c.close });
     state = next;
   }
   return { state, events };
+}
+export function backtest(
+  h: History,
+  end: number,
+  days: number,
+  hold: number,
+  cost: number,
+  opts: Options,
+  side: Side,
+): Result {
+  const start = Math.max(
+    end - days * 86400,
+    h["15m"][0]?.time + 60 * 900,
+    h["1h"][0]?.time + 60 * 3600,
+  );
+  const bars = h["15m"].filter((b) => b.time + 900 <= end);
+  if (
+    !Number.isFinite(start) ||
+    start >= end ||
+    !bars.length ||
+    bars[0].time > start - 60 * 900 ||
+    !h["1h"].length ||
+    h["1h"][0].time > start - 60 * 3600
+  )
+    throw Error("Insufficient continuous history");
+  const { events } = replay(h, end, opts.level, undefined, start, side, opts);
+  const signals = events.filter((e) => e.stage === "Confirmed");
+  const trades: Result["trades"] = [];
+  let equity = 1,
+    peak = 1,
+    drawdown = 0,
+    free = start;
+  for (const e of signals) {
+    if (e.time < free) continue;
+    const i = bars.findIndex((b) => b.time === e.time);
+    const exitBar = bars[i + hold * 4 - 1];
+    if (i < 0 || !exitBar) continue;
+    const entry = bars[i].open,
+      exit = exitBar.close;
+    const net =
+      sign(side) * (exit / entry - 1) * 100 - cost * (1 + exit / entry);
+    trades.push({ time: e.time, entry, exit, net });
+    free = exitBar.time + 900;
+    equity *= Math.max(0, 1 + net / 100);
+    peak = Math.max(peak, equity);
+    drawdown = Math.max(drawdown, 100 * (1 - equity / peak));
+  }
+  return {
+    side,
+    start,
+    end,
+    count: signals.length,
+    trades,
+    winRate: trades.length
+      ? (100 * trades.filter((x) => x.net > 0).length) / trades.length
+      : null,
+    total: 100 * (equity - 1),
+    drawdown,
+  };
 }

@@ -1,12 +1,24 @@
 # Trade Sentinel
 
-A read-only ETH/USDT breakout monitor for Nobitex. The server polls public candles, evaluates a long setup, and records stage changes locally. No exchange login, order endpoints or trading keys.
+A read-only ETH/USDT breakout monitor for Nobitex. The server polls public candles, evaluates long and short setups, and records stage changes locally. No exchange login, order endpoints or trading keys.
+
+## Start here
+
+1. **Overview** explains the current move. Open **Settings**, check **Monitor an open position**, and copy direction, entry, full ETH size, margin, leverage and liquidation price from the exchange. Save. Refresh these manually after any change. Never enter exchange credentials.
+2. **What if I close?** compares closing immediately, waiting for recent turning points, the entry price, the opposite setup threshold and your warning boundary. The table uses full ETH size × price change, reversing the sign for shorts. Leverage is already reflected in size. Costs and slippage reduce actual proceeds. Break-even excludes costs.
+3. **Switch direction** models a separate hypothetical trade at the current sampled price. Enter a new margin, leverage, future price and optionally a new liquidation price. Closing an existing position does not require opening another one. Neither action can be executed in this app.
+4. **Technical** retains the chart, OHLCV, long and short checks, raw indicator table and definitions. Hover or tap the chart to inspect a candle. Position details and history are hidden here for screenshots. Configured levels remain visible. This is a display preference, not access control. Browser alerts can still appear.
+5. **Backtest** measures how the saved rules behaved historically. **Settings** controls both strategies, price alerts, the liquidation warning distance and report frequency.
+
+## Upgrade from 0.3
+
+Run `git pull --ff-only` and `docker compose up -d --build` from the existing checkout. Keep the same Compose project and volume. The old monitor table is preserved. New two-way states and history start separately. Existing Telegram credentials still work if valid. Startup notifications default to on. The first run seeds resistance from LEVEL, support at 96% of that value and a price alert at LEVEL. These are editable examples, not detected trading levels. Saved UI settings take precedence over later LEVEL changes.
 
 ## Run on Windows with Docker Desktop
 
 Start Docker Desktop, then run the following commands from the project root. Open the dashboard at [localhost:3000](http://localhost:3000).
 
-To receive desktop notifications, enable **Alerts** and keep the tab open. The server continues monitoring after you close the browser. It cannot send alerts while your computer is asleep or turned off.
+To receive desktop notifications, enable **Browser** notifications and keep the tab open. The server continues monitoring after you close the browser. It cannot send alerts while your computer is asleep or turned off.
 
 ```powershell
 docker compose up -d --build
@@ -35,17 +47,25 @@ Optional. Copy .env.example to .env using `Copy-Item .env.example .env`. Set LEV
 
 To enable Telegram alerts, create a personal bot with BotFather and select **Start** in a private chat with your bot. Before starting Trade Sentinel, you can use the bot’s `getUpdates` method to find your chat ID. Set `TELEGRAM_TOKEN` and `TELEGRAM_CHAT_ID` only in your local `.env` file. Keep the token out of the repository, screenshots, and error reports.
 
-Browser notifications need permission and an open connected tab on localhost or HTTPS. Telegram sends the pair, stage, price, level and candle close time to your configured chat. Only the most recent transition under two minutes old is sent per poll. Delivery is best effort with no retries. Check history after interruptions. First boot and gaps of 48 hours or more silently reconstruct the last 48 hours. Up to 100 changes per level are retained in the snapshot between resets.
+Open **Overview → Signal history → Test Telegram** to send a real test. Configured means credentials are present. Sent means Telegram accepted the message. Delivery is best effort. There is no retry queue after failed delivery. Only use a private chat. A configured bot receives startup messages by default, sampled price crossings, proximity warnings, fresh stage changes and optional summaries. Notifications include public prices, levels and warning context. They exclude entry, margin, size, leverage and profit figures. Browser alerts require an open tab and permission. The server must stay running with network access.
 
-## How the setup works
+The dashboard, local API and SQLite contain sensitive values. Only use this on a trusted computer. Keep the default loopback binding and use localhost or 127.0.0.1. Do not share the database. Disabling position tracking clears active position fields but does not erase historical alerts or backups.
 
-- Source [Nobitex public OHLCV](https://github.com/nobitex/docs-api/blob/master/source/includes/_market_data.md). The latest 5m candle close supplies the headline price. The chart and checks use only closed candles. The server waits five seconds past the exchange boundary and polls again ten seconds after each cycle. Longer frames refresh at rollover. Missing, stale or malformed series suspend evaluation. Times use Tehran UTC+03:30.
-- Watching → Breakout when an hourly bullish candle crosses from a prior close at or below 1505 to above 1505, body at least 60% of range and volume at least 1.5 times the previous 20 bars' mean.
-- Breakout → Retest on a later 15m candle overlapping 1495–1505, closing at or above 1495 with lower volume than its predecessor. A 15m close below the zone resets the retest.
-- Require a higher pivot low with one neighbor on each side after the retest low. Confirm on a bullish 15m close above both the intervening high and 1505 with increasing volume, RSI(14) from 50 to 70, positive MACD(12,26,9) histogram, close above EMA20 and no bearish RSI divergence. Divergence compares the two most recent local highs within 40 bars.
-- Hourly close below 1490 invalidates an active or confirmed setup. Pending setups expire after 12 hours. A fresh crossing can start a new cycle. The checklist reflects current closed values, while the stage remembers prior events.
-- Indicators include ATR(14), Bollinger bands (20, 2), EMA 20/50/200, Tehran daily VWAP from closed intraday bars through 1h, and retracements from the rolling 50-bar high and low. These are heuristics. No backtest or profitability claim. A confirmed setup is not an order or a guarantee.
+## Market data and strategy
+
+- [Public Nobitex candles](https://github.com/nobitex/docs-api/blob/master/source/includes/_market_data.md) supply the latest 5m price. The next poll starts ten seconds after each cycle. Data uses a five-second close buffer. The forming candle combines available 5m bars for display only. All strategy checks use closed bars. Times on the dashboard use Tehran time.
+- Price alerts fire on crossing a selected value in either direction between samples. Liquidation distance is measured from the latest sampled price toward the manually entered boundary. A warning fires on entering the band and again on reaching that boundary. These checks can continue if only a slower interval fails. Brief crossings, network outages, changes in exchange reference price and downtime can lead to missed or late warnings. This cannot protect an account or replace an exchange order.
+- Watching waits for a new 1h close crossing the configured resistance upward or support downward by more than 1/300 of the level. The candle must move in that direction with a body of at least 60% of the range and volume of at least 1.5 times the previous 20 bars’ mean by default.
+- Breakout waits for a subsequent 15m bar overlapping the level ±1/300 on declining volume. A close beyond the wrong edge resets the retest. Retest waits for a higher low for longs or lower high for shorts, followed by a directional close beyond the intervening extreme and trigger with rising volume.
+- Long confirmation requires RSI 50–70, positive MACD histogram, close above EMA20 and no bearish divergence. Shorts mirror this with RSI 30–50, negative histogram, close below EMA20 and no bullish divergence. Divergence compares two recent local extremes within 40 bars.
+- An hourly close more than 1/150 of the level in the opposite direction invalidates an active setup. Pending setups expire after 12 hours by default. A confirmed pattern is a historical event and can remain displayed until invalidation or a new crossing. Check signal time and current conditions before interpreting it.
+- Automatic levels cluster hourly highs and lows with two neighbors on either side from the last 160 bars. Tolerance is the larger of 0.25 ATR and 0.1% of price. Up to three levels per side appear. They never silently move your configured thresholds.
+- Startup without recent state and strategy edits reconstruct up to 48 hours silently. Signals older than two minutes are not pushed. The last 100 notices persist. Price alerts compare successive observations and cannot reconstruct every tick during downtime.
+
+## Historical simulation
+
+Select a 3, 7 or 14 day lookback, direction, holding period and estimated per-side costs. The server stores up to 21 days of contiguous local 15m and hourly candles and requests older data when available. Coverage may be shorter due to source retention, gaps or the indicator warm-up. Check the actual timestamps. A test starts in Watching and replays closed candles in time order. It enters at the next 15m open after confirmation and exits at the end of the chosen horizon. Trades do not overlap. It assumes 1× exposure, charges estimated fees and slippage on both notionals, compounds completed returns and measures drawdown at exits only. There is no intratrade liquidation, stop, financing or execution model. Small samples and levels selected with hindsight can mislead. Zero completed trades means no performance estimate.
 
 ## Stack
 
-TypeScript, NestJS with Fastify, Node SQLite, Socket.IO, React, Vite and TradingView Lightweight Charts™. The strategy lives in [src/engine.ts](src/engine.ts) and tests in [test/engine.test.ts](test/engine.test.ts).
+TypeScript, NestJS with Fastify, Node SQLite, Socket.IO, React, Vite and TradingView Lightweight Charts™. See [strategy](src/engine.ts), [position model](src/model.ts), [market data](src/market.ts) and [tests](test).

@@ -190,3 +190,175 @@ p {
     font-size: 24px;
   }
 }
+.tabs,
+.zones,
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tabs {
+  margin: 18px 0;
+  border-bottom: 1px solid #dfe4ed;
+  padding-bottom: 12px;
+}
+.tabs button {
+  font-size: 14px;
+  padding: 10px 15px;
+}
+.cards,
+.form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.form {
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  margin: 14px 0;
+  align-items: end;
+  border: 0;
+  padding: 0;
+}
+.wide {
+  grid-column: 1/-1;
+}
+.cards,
+.grid,
+.brief {
+  margin-bottom: 18px;
+}
+.brief {
+  border-left: 4px solid #614aca;
+}
+.brief strong {
+  color: #5444a4;
+}
+h3 {
+  font-size: 17px;
+  margin: 6px 0 15px;
+}
+p {
+  line-height: 1.55;
+  color: #515e75;
+}
+section {
+  flex-wrap: wrap;
+}
+label.inline,
+.form label,
+form label {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #45526b;
+}
+input:not([type="checkbox"]),
+select {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  padding: 10px;
+  border: 1px solid #ccd4e4;
+  border-radius: 7px;
+  background: white;
+  color: #1b2440;
+  font: inherit;
+}
+input {
+  accent-color: #6049d1;
+}
+.primary {
+  padding: 11px 16px;
+  background: #5841bd;
+  color: white;
+  justify-content: center;
+}
+.primary:hover {
+  background: #452fa6;
+  color: white;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.zones {
+  justify-content: start;
+  margin: 10px 0 18px;
+}
+.zones span {
+  background: #f3f5fa;
+  padding: 10px 15px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+details {
+  border-top: 1px solid #edf0f7;
+  padding: 12px 0;
+}
+summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.history {
+  margin-bottom: 10px;
+}
+td:first-child,
+th:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: white;
+}
+td,
+th {
+  padding: 10px;
+}
+[title] {
+  cursor: help;
+}
+@media (max-width: 720px) {
+  .cards {
+    grid-template-columns: 100%;
+  }
+  .tabs button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .tabs svg {
+    display: none;
+  }
+  .tabs {
+    gap: 1px;
+  }
+  nav button {
+    margin: 0;
+    font-size: 11px;
+  }
+  nav {
+    gap: 5px;
+    font-size: 14px;
+  }
+  .row {
+    font-size: 12px;
+  }
+  .row small {
+    font-size: 11px;
+  }
+  .row {
+    gap: 4px;
+  }
+}
+.ohlc {
+  font-size: 11px;
+  line-height: 1.6;
+}
+@media (max-width: 600px) {
+  td:first-child,
+  th:first-child {
+    max-width: 118px;
+    white-space: normal;
+  }
+}
