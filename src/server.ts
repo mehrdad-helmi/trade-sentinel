@@ -22,8 +22,6 @@ import {
 import {
   defaults,
   validate,
-  explain,
-  reading,
   directions,
   zones,
   type Side,
@@ -34,20 +32,25 @@ import {
 import { changes } from "./alerts.ts";
 import { archive, frames, fetchBars, extend } from "./market.ts";
 
+import { accounts, sessionKey } from "./accounts.ts";
+import { telegramBot } from "./telegram.ts";
+import { localize, stages, direction, description, nearby } from "./locale.ts";
 const {
-  LEVEL = "1500",
-  TELEGRAM_TOKEN,
-  TELEGRAM_CHAT_ID,
   HOST = "127.0.0.1",
   PORT = "3000",
+  PUBLIC_ORIGIN,
+  TELEGRAM_TOKEN,
 } = process.env;
-const telegram = !!(TELEGRAM_TOKEN && TELEGRAM_CHAT_ID);
+if (
+  PUBLIC_ORIGIN &&
+  (!PUBLIC_ORIGIN.startsWith("https://") ||
+    new URL(PUBLIC_ORIGIN).origin !== PUBLIC_ORIGIN)
+)
+  throw Error("Use an HTTPS origin without a trailing slash");
 const clock = () => Math.floor(Date.now() / 1000);
 mkdirSync("data", { recursive: true });
 const db = new DatabaseSync("data/monitor.sqlite");
-db.exec(
-  "CREATE TABLE IF NOT EXISTS workspace(id INTEGER PRIMARY KEY, json TEXT NOT NULL)",
-);
+const users = accounts(db);
 const journal = archive(db);
 type Workspace = {
   settings: Settings;
@@ -62,20 +65,19 @@ const reset = (): Record<Side, State> => ({
   Long: { stage: "Watching" },
   Short: { stage: "Watching" },
 });
-const row = db.prepare("SELECT json FROM workspace WHERE id=1").get();
-let work: Workspace = row
-  ? JSON.parse(String(row.json))
-  : {
-      settings: validate(defaults(Number(LEVEL))),
-      states: reset(),
-      history: [],
-      asOf: 0,
-      lastReport: clock(),
-    };
-const put = db.prepare("INSERT OR REPLACE INTO workspace VALUES(1,?)");
-function save(next: Workspace) {
-  put.run(JSON.stringify(next));
-  work = next;
+const ids = () =>
+  db
+    .prepare("SELECT id FROM users")
+    .all()
+    .map((row) => Number(row.id));
+const getState = db.prepare("SELECT state FROM users WHERE id=?");
+function read(uid: number): Workspace | undefined {
+  const raw = getState.get(uid)?.state;
+  return raw ? JSON.parse(String(raw)) : undefined;
+}
+const put = db.prepare("UPDATE users SET state=? WHERE id=?");
+function save(uid: number, next: Workspace) {
+  put.run(JSON.stringify(next), uid);
 }
 class MonitorModule {}
 Module({})(MonitorModule);
@@ -86,81 +88,147 @@ const app = await NestFactory.create<NestFastifyApplication>(
 );
 const api = adapter.getInstance();
 const allowed = (host?: string, origin?: string) =>
-  !!host &&
-  /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host) &&
-  (!origin || origin === "http://" + host || origin === "https://" + host);
+  PUBLIC_ORIGIN
+    ? host === new URL(PUBLIC_ORIGIN).host &&
+      (!origin || origin === PUBLIC_ORIGIN)
+    : !!host &&
+      /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host) &&
+      (!origin || origin === "http://" + host || origin === "https://" + host);
+const who = (req: { headers: { cookie?: string } }) =>
+  users.verify(sessionKey(req.headers.cookie))!;
+const attempts = new Map<string, number>();
+setInterval(() => attempts.clear(), 60000).unref();
 api.addHook("onRequest", async (req, res) => {
-  res.header("Cache-Control", "no-store").header("X-Frame-Options", "DENY");
+  res
+    .header("Cache-Control", "no-store")
+    .header("X-Frame-Options", "DENY")
+    .header("Referrer-Policy", "no-referrer");
   if (
     !allowed(req.headers.host, req.headers.origin) ||
     (req.method === "POST" && req.headers["x-sentinel"] !== "local")
   )
-    return res.code(403).send({ error: "Use localhost" });
+    return res.code(403).send({ error: "origin" });
+  const path = req.url.split("?")[0];
+  if (!path.startsWith("/api/")) return;
+  if (req.method === "POST") {
+    const auth = ["/api/login", "/api/signup"].includes(path);
+    const key = req.ip + ":" + auth;
+    const count = (attempts.get(key) ?? 0) + 1;
+    attempts.set(key, count);
+    if (count > (auth ? 20 : 100)) return res.code(429).send({ error: "slow" });
+    if (auth) return;
+  }
+  if (!who(req)) return res.code(401).send({ error: "expired" });
 });
 app.useStaticAssets({ root: resolve("dist") });
 const io = new Server(app.getHttpServer(), {
   allowRequest: (req, done) =>
     done(null, allowed(req.headers.host, req.headers.origin)),
 });
-let market: Partial<Dashboard> = { status: "Connecting" },
-  delivery = telegram ? "Configured" : "Off";
-const snapshot = () => ({
-  ...work,
-  ...market,
-  asOf: work.asOf,
-  telegram,
-  delivery,
-});
-const push = () => io.emit("snapshot", snapshot());
-io.on("connection", (s) => s.emit("snapshot", snapshot()));
-api.get("/api/status", async () => snapshot());
-let queue = Promise.resolve();
-function send(text: string) {
-  if (!telegram) return Promise.resolve(false);
-  const result = queue.then(async () => {
-    let ok = false;
-    try {
-      const res = await fetch(
-        "https://api.telegram.org/bot" + TELEGRAM_TOKEN + "/sendMessage",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text }),
-          signal: AbortSignal.timeout(7000),
-        },
-      );
-      ok = res.ok && (await res.json()).ok === true;
-    } catch {}
-    delivery = ok ? "Sent" : "Failed";
-    if (!ok)
-      console.warn(
-        "Telegram delivery failed. Check bot credentials, chat and network.",
-      );
-    push();
-    return ok;
-  });
-  queue = result.then(() => {});
-  return result;
+let market: Partial<Dashboard> = { status: "Connecting" };
+const bot = telegramBot(TELEGRAM_TOKEN, users, push);
+function snapshot(uid: number) {
+  const profile = users.profile(uid),
+    work = read(uid);
+  return {
+    ...market,
+    ...work,
+    history: work?.history.map((n) => localize(n, profile.language)) ?? [],
+    profile,
+    ...bot.info(uid),
+  };
 }
-let lastTest = 0;
-api.post("/api/test", async (_, res) => {
-  if (!telegram)
-    return res.code(400).send({
-      error: "Set both Telegram values in .env and recreate the container.",
-    });
-  if (clock() - lastTest < 10)
-    return res
-      .code(429)
-      .send({ error: "Wait 10 seconds before testing again." });
-  lastTest = clock();
-  return (await send("Trade Sentinel · Telegram connection test"))
+function emit(uid: number, event: string, data: unknown) {
+  for (const socket of io.sockets.sockets.values())
+    if (socket.data.uid === uid) {
+      if (users.verify(socket.data.key) !== uid) socket.disconnect(true);
+      else socket.emit(event, data);
+    }
+}
+function push(uid: number) {
+  if ([...io.sockets.sockets.values()].some((s) => s.data.uid === uid))
+    emit(uid, "snapshot", snapshot(uid));
+}
+io.use((socket, next) => {
+  const key = sessionKey(socket.handshake.headers.cookie),
+    uid = users.verify(key);
+  if (!uid || socket.handshake.auth?.uid !== uid) return next(Error("expired"));
+  socket.data = { uid, key };
+  next();
+});
+io.on("connection", (socket) =>
+  socket.emit("snapshot", snapshot(socket.data.uid)),
+);
+function revoke(cookie?: string) {
+  const key = sessionKey(cookie);
+  users.revoke(key);
+  for (const client of io.sockets.sockets.values())
+    if (client.data.key === key) client.disconnect(true);
+}
+const attributes =
+  "; Path=/; HttpOnly; SameSite=Strict" + (PUBLIC_ORIGIN ? "; Secure" : "");
+for (const action of ["login", "signup"]) {
+  api.post("/api/" + action, async (req, res) => {
+    if (action === "signup" && process.env.ALLOW_SIGNUP === "false")
+      return res.code(403).send({ error: "closed" });
+    const result = await users.authenticate(req.body, action === "signup");
+    if (!result) return res.code(400).send({ error: action });
+    revoke(req.headers.cookie);
+    res.header(
+      "Set-Cookie",
+      "sentinel=" + result.token + attributes + "; Max-Age=604800",
+    );
+    return users.profile(result.uid);
+  });
+}
+api.post("/api/logout", async (req, res) => {
+  revoke(req.headers.cookie);
+  res.header("Set-Cookie", "sentinel=" + attributes + "; Max-Age=0");
+  return { ok: true };
+});
+api.get("/api/me", async (req) => users.profile(who(req)));
+api.get("/api/status", async (req) => snapshot(who(req)));
+api.post("/api/language", async (req, res) => {
+  const uid = who(req),
+    language = (req.body as any)?.language;
+  if (language !== "en" && language !== "fa")
+    return res.code(400).send({ error: "language" });
+  db.prepare("UPDATE users SET language=? WHERE id=?").run(language, uid);
+  push(uid);
+  return users.profile(uid);
+});
+api.post("/api/link", async (req, res) => {
+  const url = bot.link(who(req));
+  return url ? { url } : res.code(409).send({ error: "botUnavailable" });
+});
+api.post("/api/unlink", async (req) => {
+  bot.unlink(who(req));
+  return { ok: true };
+});
+const tests = new Map<number, number>();
+api.post("/api/test", async (req, res) => {
+  const uid = who(req);
+  if (clock() - (tests.get(uid) ?? 0) < 10)
+    return res.code(429).send({ error: "slow" });
+  tests.set(uid, clock());
+  return (await bot.send(
+    uid,
+    users.profile(uid).language === "fa"
+      ? "ترید سنتینل · پیام آزمایشی تلگرام"
+      : "Trade Sentinel · Telegram connection test",
+  ))
     ? { ok: true }
-    : res.code(502).send({
-        error:
-          "Message failed. Check the token, chat ID, bot access and network.",
-      });
+    : res.code(502).send({ error: "sendFailed" });
 });
 api.post("/api/settings", async (req, res) => {
+  const uid = who(req),
+    work = read(uid) ?? {
+      settings: defaults(0),
+      states: reset(),
+      history: [],
+      asOf: 0,
+      lastReport: clock(),
+    };
   try {
     const settings = validate(req.body as Settings);
     const changed = (
@@ -170,23 +238,23 @@ api.post("/api/settings", async (req, res) => {
       JSON.stringify(settings.position) !==
         JSON.stringify(work.settings.position) ||
       settings.warning !== work.settings.warning;
-    save({
+    save(uid, {
       ...work,
       settings,
       ...(riskChanged ? { resetRisk: true } : {}),
       ...(changed ? { states: reset(), asOf: 0 } : {}),
       lastReport: clock(),
     });
-    push();
+    push(uid);
     return { ok: true };
   } catch (e) {
-    return res
-      .code(400)
-      .send({ error: e instanceof Error ? e.message : "Invalid settings" });
+    return res.code(400).send({ error: "invalidSettings" });
   }
 });
 let testing = false;
 api.post("/api/backtest", async (req, res) => {
+  const work = read(who(req));
+  if (!work) return res.code(409).send({ error: "waiting" });
   const { days, hold, cost, side } = (req.body ?? {}) as {
     days: number;
     hold: number;
@@ -201,11 +269,9 @@ api.post("/api/backtest", async (req, res) => {
     cost > 5 ||
     !directions.includes(side)
   )
-    return res.code(400).send({ error: "Invalid test parameters" });
+    return res.code(400).send({ error: "invalidTest" });
   if (testing || !market.bars || market.status !== "Live" || !work.asOf)
-    return res
-      .code(409)
-      .send({ error: "Wait for live data or the current test to finish." });
+    return res.code(409).send({ error: "waiting" });
   testing = true;
   try {
     const settings = work.settings,
@@ -214,36 +280,58 @@ api.post("/api/backtest", async (req, res) => {
     return backtest(h, end, days, hold, cost, settings, side);
   } catch (e) {
     return res.code(502).send({
-      error:
-        "History unavailable. " +
-        (e instanceof Error ? e.message : "Try again."),
+      error: "noHistory",
     });
   } finally {
     testing = false;
   }
 });
 await app.listen(Number(PORT), HOST);
-if (telegram && work.settings.startup)
-  void send(
-    "Trade Sentinel started · ETH/USDT. Waiting for fresh market data.",
-  );
+void bot.poll();
+for (const uid of ids())
+  if (read(uid)?.settings.startup)
+    void bot.send(
+      uid,
+      users.profile(uid).language === "fa"
+        ? "ترید سنتینل راه‌اندازی شد. در انتظار داده‌های جدید اتریوم به تتر."
+        : "Trade Sentinel started · ETH/USDT. Waiting for fresh market data.",
+    );
 const cache = {} as History;
 async function load(f: Frame, now: number) {
   const last = cache[f]?.at(-1);
   if (f !== "5m" && last && last.time + periods[f] > now) return;
   cache[f] = await fetchBars(f, now);
 }
-function dispatch(n: Notice) {
-  io.emit("alert", n);
-  void send(
-    "ETH/USDT · " +
-      n.price.toFixed(2) +
-      "\n" +
-      n.title +
-      "\n" +
-      n.body +
-      "\n" +
+function dispatch(uid: number, n: Notice) {
+  const lang = users.profile(uid).language,
+    v = localize(n, lang);
+  emit(uid, "alert", v);
+  void bot.send(
+    uid,
+    [
+      "ETH/USDT · " + n.price.toFixed(2),
+      v.title,
+      v.body,
       new Date(n.time * 1000).toISOString(),
+    ].join("\n"),
+  );
+}
+function crossings(
+  work: Workspace,
+  price: number,
+  time: number,
+  body: string,
+  fa: string,
+) {
+  const names = changes(work.settings, price, work.price, work.resetRisk, true);
+  return changes(work.settings, price, work.price, work.resetRisk).map(
+    (title, i) => ({
+      time,
+      price,
+      title,
+      body,
+      fa: { title: names[i], body: fa },
+    }),
   );
 }
 function update(now: number) {
@@ -269,32 +357,39 @@ function update(now: number) {
       };
   }
   journal.record(bars);
+
+  const areas = zones(bars["1h"], price, metrics["1h"].atr);
+  market = { price, bars, metrics, zones: areas, forming, status: "Live" };
+  for (const uid of ids()) {
+    const work = read(uid) ?? {
+      settings: {
+        ...defaults(+(areas.above[0]?.value ?? price * 1.02).toPrecision(9)),
+        support: +(areas.below[0]?.value ?? price * 0.98).toPrecision(9),
+      },
+      states: reset(),
+      history: [],
+      asOf: 0,
+      lastReport: now,
+    };
+    evaluateUser(uid, work, now, price, bars, metrics, areas);
+  }
+}
+function evaluateUser(
+  uid: number,
+  work: Workspace,
+  now: number,
+  price: number,
+  bars: History,
+  metrics: Record<Frame, Metrics>,
+  areas: ReturnType<typeof zones>,
+) {
   const s = work.settings,
     resume = work.asOf > 0 && now >= work.asOf && now - work.asOf < 48 * 3600;
-  const states = reset(),
-    notices: Notice[] = [],
-    out: Notice[] = [];
-  const add = (
-    title: string,
-    body: string,
-    time = now,
-    value = price,
-    deliver = true,
-  ) => {
-    const n = { title, body, time, price: value };
-    notices.push(n);
-    if (deliver) out.push(n);
-  };
-  const areas = zones(bars["1h"], price, metrics["1h"].atr);
-  const context =
-    reading(metrics) +
-    " Nearby floor " +
-    (areas.below[0]?.value.toFixed(2) ?? "unknown") +
-    ", ceiling " +
-    (areas.above[0]?.value.toFixed(2) ?? "unknown") +
-    ".";
-  for (const title of changes(s, price, work.price, work.resetRisk))
-    add(title, context);
+  const states = reset();
+  const context = nearby(metrics, areas, "en"),
+    fa = nearby(metrics, areas, "fa");
+  const notices: Notice[] = crossings(work, price, now, context, fa),
+    out = [...notices];
   for (const side of directions) {
     const result = replay(
       bars,
@@ -307,31 +402,55 @@ function update(now: number) {
     );
     states[side] = result.state;
     for (const e of result.events) {
-      const fresh = resume && now - e.time < 120;
-      add(
-        side + " · " + e.stage,
-        explain(side, e.stage, s) +
-          (fresh
-            ? " " +
-              (side === "Long"
-                ? "A sustained rise hurts shorts."
-                : "A sustained fall hurts longs.")
-            : ""),
-        e.time,
-        e.price,
-        fresh,
-      );
+      const n = {
+        time: e.time,
+        price: e.price,
+        title: side + " · " + e.stage,
+        body:
+          description(side, e.stage, s, "en") +
+          (side === "Long"
+            ? " A sustained rise hurts shorts."
+            : " A sustained fall hurts longs."),
+        fa: {
+          title: direction(side) + " · " + stages[e.stage],
+          body:
+            description(side, e.stage, s, "fa") +
+            (side === "Long"
+              ? " ادامهٔ رشد قیمت به ضرر موقعیت شورت است."
+              : " ادامهٔ افت قیمت به ضرر موقعیت لانگ است."),
+        },
+      };
+      notices.push(n);
+      if (resume && now - e.time < 120) out.push(n);
     }
   }
   let lastReport = work.lastReport;
   if (s.summary && now - lastReport >= s.summary * 60) {
-    add(
-      "Market summary",
-      context + " Long " + states.Long.stage + " · Short " + states.Short.stage,
-    );
+    const n = {
+      time: now,
+      price,
+      title: "Market summary",
+      body:
+        context +
+        " Long " +
+        states.Long.stage +
+        " · Short " +
+        states.Short.stage,
+      fa: {
+        title: "گزارش بازار",
+        body:
+          fa +
+          " لانگ · " +
+          stages[states.Long.stage] +
+          "، شورت · " +
+          stages[states.Short.stage],
+      },
+    };
+    notices.push(n);
+    out.push(n);
     lastReport = now;
   }
-  save({
+  save(uid, {
     settings: s,
     states,
     price,
@@ -341,37 +460,45 @@ function update(now: number) {
       .sort((a, b) => b.time - a.time)
       .slice(0, 100),
   });
-  market = { price, bars, metrics, zones: areas, forming, status: "Live" };
-  out.forEach(dispatch);
+  out.forEach((n) => dispatch(uid, n));
 }
 async function tick() {
   const now = clock() - 5;
   try {
-    const results = await Promise.allSettled(frames.map((f) => load(f, now)));
+    // Serialize exchange requests to avoid a burst when several candles roll over together.
+    const results: PromiseSettledResult<void>[] = [];
+    for (const frame of frames) {
+      try {
+        await load(frame, now);
+        results.push({ status: "fulfilled", value: undefined });
+      } catch (reason) {
+        results.push({ status: "rejected", reason });
+      }
+    }
     // Keep price and proximity alerts working if a slower timeframe fails.
     if (
       results.some((result) => result.status === "rejected") &&
       results[frames.indexOf("5m")].status === "fulfilled"
     ) {
       const price = cache["5m"].at(-1)!.close;
-      const items = changes(
-        work.settings,
-        price,
-        work.price,
-        work.resetRisk,
-      ).map((title) => ({
-        title,
-        price,
-        time: now,
-        body: "Only the price feed is available. Trend checks are paused.",
-      }));
-      save({
-        resetRisk: false,
-        ...work,
-        price,
-        history: [...items, ...work.history].slice(0, 100),
-      });
-      items.forEach(dispatch);
+      for (const uid of ids()) {
+        const work = read(uid);
+        if (!work) continue;
+        const items = crossings(
+          work,
+          price,
+          now,
+          "Only price data is available. Trend checks are paused.",
+          "فقط قیمت در دسترس است. بررسی روند متوقف شده است.",
+        );
+        save(uid, {
+          ...work,
+          resetRisk: false,
+          price,
+          history: [...items, ...work.history].slice(0, 100),
+        });
+        items.forEach((n) => dispatch(uid, n));
+      }
     }
     for (const result of results)
       if (result.status === "rejected") throw result.reason;
@@ -381,7 +508,7 @@ async function tick() {
     if (market.status !== "Offline") console.warn(reason);
     market = { ...market, status: "Offline", reason };
   }
-  push();
+  for (const uid of ids()) push(uid);
   setTimeout(tick, 10000);
 }
 void tick();

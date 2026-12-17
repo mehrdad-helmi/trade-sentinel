@@ -1,3 +1,4 @@
+import { useCopy } from "./account";
 import { useEffect, useRef, useState } from "react";
 import type { Bar } from "../src/engine";
 import {
@@ -10,6 +11,7 @@ import {
 export function Chart({ bars, level }: { bars: Bar[]; level: number }) {
   const [hover, setHover] = useState<Bar>();
   const current = hover ?? bars.at(-1)!;
+  const { fa, t } = useCopy();
   const ref = useRef<HTMLDivElement>(null);
   const render = useRef<(bars: Bar[]) => void>(() => {});
   useEffect(() => {
@@ -64,22 +66,23 @@ export function Chart({ bars, level }: { bars: Bar[]; level: number }) {
       color: "#6550dd",
       lineStyle: LineStyle.Dashed,
       lineWidth: 2,
-      title: "Level",
+      title: t("Level", "سطح"),
     });
     chart
       .timeScale()
       .setVisibleLogicalRange({ from: bars.length - 81, to: bars.length + 5 });
     return () => chart.remove();
-  }, [level]);
+  }, [level, fa]);
   useEffect(() => render.current(bars), [bars]);
   return (
     <>
       <small className="ohlc">
-        O {current.open.toFixed(2)} · H {current.high.toFixed(2)} · L{" "}
-        {current.low.toFixed(2)} · C {current.close.toFixed(2)} · Vol{" "}
+        {t("O", "باز")} {current.open.toFixed(2)} · {t("H", "بیشترین")}{" "}
+        {current.high.toFixed(2)} · {t("L", "کمترین")} {current.low.toFixed(2)}{" "}
+        · {t("C", "بسته")} {current.close.toFixed(2)} · {t("Vol", "حجم")}{" "}
         {current.volume.toFixed(4)} ETH
       </small>
-      <div className="plot" ref={ref} />
+      <div dir="ltr" className="plot" ref={ref} />
     </>
   );
 }

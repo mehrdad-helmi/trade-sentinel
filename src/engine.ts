@@ -148,9 +148,9 @@ export function rules(level: number) {
   if (!Number.isFinite(level) || level <= 0) throw Error("Check LEVEL");
   return {
     level,
-    trigger: (level * 1505) / 1500,
-    low: (level * 1495) / 1500,
-    stop: (level * 1490) / 1500,
+    trigger: (level * 301) / 300,
+    low: (level * 299) / 300,
+    stop: (level * 149) / 150,
   };
 }
 export function evaluate(

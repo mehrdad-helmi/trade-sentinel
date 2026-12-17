@@ -4,7 +4,7 @@ import { changes } from "../src/alerts";
 import { defaults, validate, pnl, distance, zones } from "../src/model";
 import { archive } from "../src/market";
 import { replay, type History, backtest } from "../src/engine";
-const s = defaults(100);
+const s = { ...defaults(100), prices: [100] };
 const p = {
   side: "Short" as const,
   entry: 100,

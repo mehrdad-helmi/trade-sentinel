@@ -29,7 +29,7 @@ export const defaults = (level: number): Settings => ({
   volume: 1.5,
   body: 60,
   hours: 12,
-  prices: [level],
+  prices: [],
   warning: 5,
   summary: 0,
   startup: true,
@@ -98,10 +98,10 @@ export const levels = (s: Options, side: Side) => {
     d = sign(side);
   return {
     level,
-    trigger: (level * (1500 + 5 * d)) / 1500,
-    stop: (level * (1500 - 10 * d)) / 1500,
-    low: (level * 1495) / 1500,
-    high: (level * 1505) / 1500,
+    trigger: (level * (300 + d)) / 300,
+    stop: (level * (150 - d)) / 150,
+    low: (level * 299) / 300,
+    high: (level * 301) / 300,
   };
 };
 export function zones(bars: Bar[], price: number, atr: number) {
@@ -197,6 +197,7 @@ export type Notice = {
   title: string;
   body: string;
   price: number;
+  fa?: { title: string; body: string };
 };
 export type Dashboard = {
   settings: Settings;
@@ -209,6 +210,9 @@ export type Dashboard = {
   price: number;
   status: string;
   reason?: string;
+  profile: import("./accounts.ts").Profile;
+  bot: boolean;
+  chatSuffix?: string;
   telegram: boolean;
   delivery: string;
   history: Notice[];

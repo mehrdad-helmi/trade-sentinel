@@ -1,0 +1,101 @@
+import type { accounts } from "./accounts.ts";
+export function telegramBot(
+  token: string | undefined,
+  users: ReturnType<typeof accounts>,
+  refresh: (uid: number) => void,
+) {
+  const status = new Map<number, string>();
+  let offset = 0,
+    username = "",
+    polling = false;
+  const call = async (method: string, body: object) => {
+    if (!token) throw Error("Missing token");
+    const response = await fetch(
+      "https://api.telegram.org/bot" + token + "/" + method,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(method === "getUpdates" ? 30000 : 8000),
+      },
+    );
+    const json = await response.json();
+    if (!response.ok || !json.ok) throw Error("Telegram unavailable");
+    return json.result;
+  };
+  const queues = new Map<number, Promise<boolean>>();
+  function send(uid: number, text: string) {
+    const chat = users.chat(uid);
+    if (!token || !chat) return Promise.resolve(false);
+    const pending = (queues.get(uid) ?? Promise.resolve(true)).then(
+      async () => {
+        if (users.chat(uid) !== chat) return false;
+        let ok = false;
+        try {
+          await call("sendMessage", { chat_id: chat, text });
+          ok = true;
+        } catch {}
+        if (users.chat(uid) === chat) {
+          status.set(uid, ok ? "Sent" : "Failed");
+          refresh(uid);
+        }
+        return ok;
+      },
+    );
+    queues.set(uid, pending);
+    return pending;
+  }
+  async function poll() {
+    if (!token) return;
+    try {
+      if (!username) username = (await call("getMe", {})).username;
+      const updates = await call("getUpdates", {
+        offset,
+        timeout: 20,
+        allowed_updates: ["message"],
+      });
+      polling = true;
+      for (const u of updates) {
+        offset = u.update_id + 1;
+        const uid = users.bind(u.message);
+        if (uid) {
+          refresh(uid);
+          void send(
+            uid,
+            users.profile(uid).language === "fa"
+              ? "اتصال به ترید سنتینل برقرار شد."
+              : "Trade Sentinel connected.",
+          );
+        }
+      }
+    } catch {
+      polling = false;
+      console.warn(
+        "Telegram polling failed. Check bot access, webhook and other pollers.",
+      );
+    }
+    setTimeout(poll, polling ? 500 : 10000);
+  }
+  return {
+    poll,
+    send,
+    unlink(uid: number) {
+      users.disconnect(uid);
+      status.delete(uid);
+      refresh(uid);
+    },
+    link(uid: number) {
+      if (!username || users.chat(uid)) return;
+      return "https://t.me/" + username + "?start=" + users.issue(uid);
+    },
+    info(uid: number) {
+      const chat = users.chat(uid);
+      return {
+        bot: !!token,
+        telegram: !!token && !!chat,
+        chatSuffix: chat?.slice(-4),
+        delivery: token && chat ? (status.get(uid) ?? "Configured") : "Off",
+      };
+    },
+  };
+}

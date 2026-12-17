@@ -10,9 +10,37 @@ A read-only ETH/USDT breakout monitor for Nobitex. The server polls public candl
 4. **Technical** retains the chart, OHLCV, long and short checks, raw indicator table and definitions. Hover or tap the chart to inspect a candle. Position details and history are hidden here for screenshots. Configured levels remain visible. This is a display preference, not access control. Browser alerts can still appear.
 5. **Backtest** measures how the saved rules behaved historically. **Settings** controls both strategies, price alerts, the liquidation warning distance and report frequency.
 
-## Upgrade from 0.3
+## Upgrade from 0.4
 
-Run `git pull --ff-only` and `docker compose up -d --build` from the existing checkout. Keep the same Compose project and volume. The old monitor table is preserved. New two-way states and history start separately. Existing Telegram credentials still work if valid. Startup notifications default to on. The first run seeds resistance from LEVEL, support at 96% of that value and a price alert at LEVEL. These are editable examples, not detected trading levels. Saved UI settings take precedence over later LEVEL changes.
+Use the existing project directory and volume. Back up the volume before upgrading. Keep TELEGRAM_TOKEN if you use Telegram. Remove LEVEL and TELEGRAM_CHAT_ID from .env. Both are ignored. Do not run two instances or a second poller with the same bot.
+
+```powershell
+git pull --ff-only
+docker compose up -d --build
+```
+
+Sign up separately. No new account inherits old personal data. The previous single-user workspace stays in SQLite without being assigned to anyone. Its position, legacy alerts and settings are inactive. Re-enter your position and alerts in **Settings** and connect Telegram individually. The public candle archive is shared.
+
+## Accounts and languages
+
+- Use **New here? Create account** with your display name, username and password. Sign in with username and password. The header shows your display name. **Log out** ends this browser session. Server monitoring continues while you are signed out.
+- Names accept up to 64 characters including Persian letters, spaces and ordinary name punctuation. Usernames take 1–32 ASCII letters, digits, dots, underscores or hyphens and are case-insensitive. Passwords accept up to 128 characters with no complexity rule. Choose a unique password. There is no password recovery feature.
+- Switch between English and فارسی from the header or Settings. The server stores the selection on your account. Changing it updates the interface, history, notifications and future Telegram messages. Persian uses right-to-left layout, Vazirmatn and Tehran dates. Numeric market inputs use a decimal point. The alert list also accepts Persian digits and commas.
+- A new profile starts without a position or custom alerts. At the first successful market cycle, the nearest hourly turning points above and below ETH seed resistance and support. If a side has no recent pivot, a 2% offset is used on that side. These are editable starting points. Both stay fixed until you change them. The monitor evaluates long and short setups whether or not you have a position.
+
+## Connect a Telegram chat
+
+Set TELEGRAM_TOKEN on the server only. Each person opens **Settings → Connect Telegram → Open Telegram** and taps **Start** in a private chat with the bot. Return to Settings to check the last four digits and send a test. Keep your personal link private. It expires after five minutes and works once. Renewing or canceling it invalidates the old link.
+
+One chat can be linked to one account. To switch, disconnect the current chat in Settings before connecting another. A group chat cannot be linked. If the bot is silent, check that it has no active webhook or competing getUpdates poller. Do not share the token with other users. The server needs outbound HTTPS access to Telegram and Nobitex.
+
+## Hosting for two people
+
+The default configuration listens on loopback. Keep the same Compose project to reuse the named volume. For remote access, place an HTTPS reverse proxy in front of the service, preserve the public Host header and forward Socket.IO upgrades on /socket.io/. Set PUBLIC_ORIGIN to your exact HTTPS origin without a trailing slash. This enables Secure cookies and restricts accepted hosts and browser origins. Keep port 3000 private. No proxy or certificate is installed by this project.
+
+After both accounts exist, set ALLOW_SIGNUP=false and recreate the container. That disables new registration at the server. Open signup otherwise allows anyone who can reach the site to register. Use a private network or restrict access at the proxy while enrolling. Configure rate limits at the proxy as well. The app limits authentication attempts per directly connected IP, which may be shared behind a proxy.
+
+Passwords use salted scrypt. Sessions use random, server-revocable HttpOnly cookies with a seven-day expiry. The server operator can access the SQLite database and bot token. Protect backups and do not share the volume. This is a small single-instance service for trusted users. No public security audit has been performed.
 
 ## Run on Windows with Docker Desktop
 
@@ -25,7 +53,7 @@ docker compose up -d --build
 docker compose logs -f sentinel
 ```
 
-Stop with `docker compose down`. The named volume retains the database. Keep the service local. It has no authentication. Do not expose port 3000 to the internet.
+Stop with `docker compose down`. The named volume retains the database. Do not expose port 3000 to the internet.
 
 ### Local Node.js
 
@@ -43,13 +71,11 @@ For development, `pnpm dev` builds the UI once and watches server files. Rebuild
 
 ### Configuration and notifications
 
-Optional. Copy .env.example to .env using `Copy-Item .env.example .env`. Set LEVEL to a positive resistance in USDT. The distances below scale proportionally with LEVEL. Restart the Node process or rerun Compose after changes. Keep .env private.
+For Docker, copy .env.example to .env only if you do not already have a file. After editing .env, run `docker compose up -d --force-recreate`. For direct Node execution, restart the process.
 
-To enable Telegram alerts, create a personal bot with BotFather and select **Start** in a private chat with your bot. Before starting Trade Sentinel, you can use the bot’s `getUpdates` method to find your chat ID. Set `TELEGRAM_TOKEN` and `TELEGRAM_CHAT_ID` only in your local `.env` file. Keep the token out of the repository, screenshots, and error reports.
+A linked chat receives startup notifications by default, sampled price crossings, proximity warnings, fresh stage changes and optional summaries. Delivery is best effort. A successful test means Telegram accepted the message. Messages include prices, levels and warning context, but exclude entry, margin, position size, leverage and profit figures. Browser alerts require an open tab and permission. The server must stay running with network access.
 
-Open **Overview → Signal history → Test Telegram** to send a real test. Configured means credentials are present. Sent means Telegram accepted the message. Delivery is best effort. There is no retry queue after failed delivery. Only use a private chat. A configured bot receives startup messages by default, sampled price crossings, proximity warnings, fresh stage changes and optional summaries. Notifications include public prices, levels and warning context. They exclude entry, margin, size, leverage and profit figures. Browser alerts require an open tab and permission. The server must stay running with network access.
-
-The dashboard, local API and SQLite contain sensitive values. Only use this on a trusted computer. Keep the default loopback binding and use localhost or 127.0.0.1. Do not share the database. Disabling position tracking clears active position fields but does not erase historical alerts or backups.
+The dashboard, local API and SQLite contain sensitive values. Use a trusted host. Do not share the database. Disabling position tracking clears active position fields but does not erase historical alerts or backups.
 
 ## Market data and strategy
 

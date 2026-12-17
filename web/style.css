@@ -362,3 +362,122 @@ th {
     white-space: normal;
   }
 }
+:lang(fa) {
+  font-family: "Vazirmatn Variable", Tahoma, sans-serif;
+}
+html[dir="rtl"] body {
+  line-height: 1.75;
+}
+html[dir="rtl"] p {
+  font-size: 14px;
+}
+html[dir="rtl"] label,
+html[dir="rtl"] h1,
+html[dir="rtl"] h2 {
+  letter-spacing: normal;
+}
+html[dir="rtl"] .brief {
+  border-left: 0;
+  border-right: 4px solid #614aca;
+}
+html[dir="rtl"] th:first-child,
+html[dir="rtl"] td:first-child {
+  left: auto;
+  right: 0;
+  text-align: right;
+}
+html[dir="rtl"] td:not(:first-child),
+input[type="number"] {
+  direction: ltr;
+}
+html[dir="rtl"] .plot * {
+  font-family: inherit;
+}
+html[dir="rtl"] .title h1 {
+  text-align: right;
+}
+nav {
+  height: auto;
+  min-height: 66px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+}
+.username {
+  overflow-wrap: anywhere;
+  max-width: 180px;
+  font-size: 14px;
+}
+select.languages {
+  width: auto;
+  margin: 0;
+  font-size: 14px;
+}
+nav select.languages {
+  padding: 6px 9px;
+  color: white;
+  background: #2a334b;
+  border: 0;
+}
+.access {
+  max-width: 430px;
+  min-height: 90vh;
+  display: grid;
+  align-content: center;
+}
+.access article {
+  padding: 30px;
+  box-shadow: 0 12px 45px #1820380a;
+}
+.access b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #5642c3;
+}
+.access section {
+  margin-bottom: 28px;
+}
+.access form label {
+  display: block;
+  color: #182038;
+  font-size: 14px;
+  margin: 15px 0 6px;
+}
+.access input:not([type="checkbox"]) {
+  padding: 12px;
+}
+.access button.primary {
+  width: 100%;
+  margin: 16px 0 8px;
+}
+.access input[name="name"] {
+  direction: inherit;
+}
+.account {
+  display: grid;
+  grid-template-columns: 1fr 3fr;
+  gap: 20px;
+  margin-bottom: 18px;
+}
+.account select.languages {
+  margin-top: 8px;
+}
+.openbot {
+  display: inline-block;
+  margin: 8px;
+  color: #5642c3;
+}
+@media (max-width: 740px) {
+  .account {
+    grid-template-columns: 100%;
+  }
+  .username {
+    flex-basis: 40%;
+  }
+  nav button {
+    font-size: 12px;
+  }
+  .tabs {
+    gap: 4px;
+  }
+}
