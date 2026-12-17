@@ -1,0 +1,14 @@
+services:
+  sentinel:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      LEVEL: ${LEVEL:-1500}
+      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    restart: unless-stopped
+    volumes:
+      - monitor:/app/data
+volumes:
+  monitor:
