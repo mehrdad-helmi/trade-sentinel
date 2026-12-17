@@ -2,9 +2,11 @@
 
 A read-only ETH/USDT breakout monitor for Nobitex. The server polls public candles, evaluates a long setup, and records stage changes locally. No exchange login, order endpoints or trading keys.
 
-## اجرا در ویندوز
+## Run on Windows with Docker Desktop
 
-با Docker Desktop از ریشهٔ پروژه دستور زیر را اجرا کنید. داشبورد در [localhost:3000](http://localhost:3000) باز می‌شود. برای دریافت هشدار دسکتاپ، Alerts را فعال و تب را باز نگه دارید. با بسته شدن مرورگر، سرور همچنان پایش را انجام می‌دهد. هنگام خاموشی یا خواب سیستم هشداری ارسال نمی‌شود.
+Start Docker Desktop, then run the following commands from the project root. Open the dashboard at [localhost:3000](http://localhost:3000).
+
+To receive desktop notifications, enable **Alerts** and keep the tab open. The server continues monitoring after you close the browser. It cannot send alerts while your computer is asleep or turned off.
 
 ```powershell
 docker compose up -d --build
@@ -31,7 +33,7 @@ For development, `pnpm dev` builds the UI once and watches server files. Rebuild
 
 Optional. Copy .env.example to .env using `Copy-Item .env.example .env`. Set LEVEL to a positive resistance in USDT. The distances below scale proportionally with LEVEL. Restart the Node process or rerun Compose after changes. Keep .env private.
 
-برای تلگرام، یک ربات شخصی با BotFather ایجاد کنید، در گفت‌وگوی خصوصی ربات Start را بزنید و TELEGRAM_TOKEN و TELEGRAM_CHAT_ID را فقط در فایل محلی .env وارد کنید. برای دریافت شناسه می‌توانید قبل از راه‌اندازی سرویس از getUpdates ربات خودتان استفاده کنید. توکن را در ریپو، اسکرین‌شات یا گزارش خطا قرار ندهید.
+To enable Telegram alerts, create a personal bot with BotFather and select **Start** in a private chat with your bot. Before starting Trade Sentinel, you can use the bot’s `getUpdates` method to find your chat ID. Set `TELEGRAM_TOKEN` and `TELEGRAM_CHAT_ID` only in your local `.env` file. Keep the token out of the repository, screenshots, and error reports.
 
 Browser notifications need permission and an open connected tab on localhost or HTTPS. Telegram sends the pair, stage, price, level and candle close time to your configured chat. Only the most recent transition under two minutes old is sent per poll. Delivery is best effort with no retries. Check history after interruptions. First boot and gaps of 48 hours or more silently reconstruct the last 48 hours. Up to 100 changes per level are retained in the snapshot between resets.
 
