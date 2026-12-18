@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { defaults } from "../src/model.ts";
 import {
   evaluate,
   rules,
@@ -48,6 +49,13 @@ it("rejects same-close retest and confirms only after a higher pivot", () => {
   expect(evaluate(s, bars, "15m", { ...m, divergence: true }, r).stage).toBe(
     "Retest",
   );
+  // The fourth 15m close is exactly one hour after the breakout.
+  expect(
+    evaluate(s, bars, "15m", m, r, { ...defaults(r.level), hours: 1 }).stage,
+  ).toBe("Expired");
+  expect(
+    evaluate(s, bars, "15m", m, r, { ...defaults(r.level), hours: 1.25 }).stage,
+  ).toBe("Confirmed");
   expect(evaluate(s, bars, "15m", m, r).stage).toBe("Confirmed");
 });
 it("invalidates on hourly close and expires after twelve hours", () => {

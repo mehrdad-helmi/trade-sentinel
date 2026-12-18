@@ -626,3 +626,44 @@ dialog p {
     padding: 20px;
   }
 }
+
+.chapter .guide-table {
+  table-layout: fixed;
+  white-space: normal;
+  text-align: start;
+  font-size: 0.94em;
+  line-height: 1.65;
+}
+.guide-table th,
+.guide-table td {
+  position: static;
+  vertical-align: top;
+  text-align: start;
+  padding: 10px 12px;
+}
+.guide-table th:first-child {
+  width: 32%;
+}
+.guide-table thead th {
+  color: var(--accent);
+  background: var(--tint);
+  font-weight: 650;
+}
+.guide-table tbody th {
+  color: var(--ink);
+}
+.guide-table td {
+  color: var(--muted);
+}
+html[dir="rtl"] .guide-table td:not(:first-child) {
+  direction: rtl;
+}
+@media (max-width: 520px) {
+  .guide-table th,
+  .guide-table td {
+    padding: 9px 6px;
+  }
+  .guide-table th:first-child {
+    width: 37%;
+  }
+}

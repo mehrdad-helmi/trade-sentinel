@@ -1,3 +1,4 @@
+import { helpTable } from "./helpTable";
 import { useEffect, useRef, useState } from "react";
 import { BookOpen } from "lucide-react";
 import { post, useCopy } from "./account";
@@ -48,6 +49,31 @@ function inline(line: string) {
 }
 function block(text: string, key: number) {
   if (text.startsWith("### ")) return <h3 key={key}>{text.slice(4)}</h3>;
+  const table = text.startsWith("|") && helpTable(text);
+  if (table)
+    return (
+      <table className="guide-table" key={key}>
+        <thead>
+          <tr>
+            {table.headers.map((cell, i) => (
+              <th key={i} scope="col">
+                {inline(cell)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map(([label, ...cells], i) => (
+            <tr key={i}>
+              <th scope="row">{inline(label)}</th>
+              {cells.map((cell, j) => (
+                <td key={j}>{inline(cell)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
   const marker = /^(?:- |\d+\. )/;
   if (marker.test(text)) {
     const List = text.startsWith("- ") ? "ul" : "ol";

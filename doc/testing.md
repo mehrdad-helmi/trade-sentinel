@@ -1,0 +1,8 @@
+# Local verification
+
+From the repository root with Node 24 and pnpm installed, run `pnpm install --frozen-lockfile` for a fresh checkout, then `pnpm test` and `pnpm build`. The build runs TypeScript checks and Vite.
+
+- `pnpm dev` builds the UI once and watches the server. Rebuild after UI edits. `pnpm start` serves the built app at `http://127.0.0.1:3000` by default. Use a disposable database and leave Telegram unconfigured.
+- Use deterministic candles, mocked network calls and in-memory SQLite in tests. Add a regression case for changed behavior.
+- For UI changes, check mobile and desktop, both languages, both themes, and relevant loading or error paths. Verify account-specific behavior survives reload and stays separate across users.
+- Review `git diff --check` and the staged file list before committing.

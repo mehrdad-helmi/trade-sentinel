@@ -29,6 +29,79 @@ The server checks for new data about ten seconds after each cycle. **Live** mean
 
 Support is an area where earlier declines stalled. Resistance is where advances stalled. Sentinel groups nearby hourly highs and lows from the last 160 bars. More pivots mean more past turns, with no guarantee of another. Up to three areas on each side update as the market moves.
 
+## Settings explained
+
+**Save settings** applies your position, alerts and strategy together. Language and Telegram changes take effect separately. Changing any of the five strategy fields rebuilds the two setups from recent candles without sending old alerts. It also changes the rules used by your next backtest.
+
+### Account and notifications
+
+- **Account language** changes the interface, guide and future messages for your account.
+- **Telegram** connects one private chat. Open the personal link, tap Start within five minutes and send a test. Renew replaces the link, Cancel invalidates it and Disconnect stops messages to that chat.
+- **Browser notifications** and the **theme** are in the header. Browser alerts require permission and an open tab. The theme choice stays in this browser.
+
+### My position
+
+Enable **Monitor an open position** only if you want position estimates. Copy all six fields from Nobitex and update them after each change. Clearing the checkbox and saving removes the position from Sentinel. Your exchange position stays open.
+
+- **Direction** selects Long for exposure to a rise or Short for exposure to a fall. Both market setups still run.
+- **Entry price** is the average opening price in USDT per ETH. This is the break-even price before costs.
+- **Full size** is the entire ETH amount. With 0.2 ETH, a 10 USDT price move changes gross profit or loss by 2 USDT.
+- **Margin** is the collateral in USDT. Sentinel uses it to estimate remaining margin and the percentage gained or lost.
+- **Leverage** is the exchange multiplier (1–125 accepted). Full size already includes it. Do not multiply the size again.
+- **Exchange liquidation price** is the boundary shown by Nobitex, below entry for a long and above entry for a short. Update it if margin changes.
+
+### Alerts and reports
+
+- **Price crossings** accepts up to 20 positive prices separated by commas or spaces. A move across a price in either direction between samples triggers an alert. Clear and save to remove them.
+- **Liquidation warning** applies to a tracked position. Enter 0.1–100%, default 5%. At a sampled price of 2,000, a short liquidation price of 2,100 is 5% away. Entering that band triggers a warning. A larger percentage warns earlier. Brief moves can be missed.
+- **Market summary** sends a report every 15, 30, 60, 240 or 1,440 minutes. Off is the default and leaves event alerts enabled. Saving settings restarts the interval.
+- **Send Telegram on startup** is on by default. It tells a linked chat when the server restarts, independently of login.
+
+### Strategy levels
+
+**Long resistance** is the ceiling to watch for an upward break. **Short support** is the floor to watch for a downward break. Enter positive USDT prices with support below resistance. The hourly trigger sits about 0.33% beyond each level. The saved levels stay fixed until you edit them.
+
+The next three tables describe how the filters behave. The ranges are examples for interpreting your inputs. Sentinel uses your exact number for both directions. Passing a filter alone does not confirm a trade.
+
+### Minimum volume × average
+
+Divide the breakout hour’s volume by the average of the previous 20 completed hours. With a 100 ETH average and a **1.5** minimum, 150 ETH passes and 149 ETH fails. Enter 1.5 for 50% above average.
+
+| Minimum | What can pass |
+| --- | --- |
+| 0.1 to under 1 | Even a below-average hour can qualify. At 0.5, half the usual volume is enough. |
+| 1 to under 1.5 | Requires at least normal activity. At 1.2, volume must be 20% above average. |
+| **1.5 to under 2** | **Default 1.5** requires at least 50% extra volume. Ordinary hours are filtered out. |
+| 2 to under 3 | Requires at least double the average. Fewer breakouts pass. |
+| 3 to 20 | Only large spikes qualify. At 20, volume must reach twenty times the average. |
+
+### Minimum candle body %
+
+The body is the gap between the open and close, ignoring direction. Divide it by the full high-to-low range and multiply by 100. A move from 100 to 106 inside a 98–108 range gives 6 ÷ 10 = **60%**. The candle must still close in the breakout direction.
+
+| Minimum | How much of the range must be body? |
+| --- | --- |
+| 0 to under 30% | Small bodies and long wicks can pass. Zero removes the size requirement. |
+| 30 to under 50% | Wicks together can still be longer than the body. |
+| 50 to under 70% | At least half the range. At the **60% default**, wicks together can cover at most 40%. |
+| 70 to under 90% | Most of the range must be body. A large pullback before the close can disqualify the candle. |
+| 90 to 100% | Almost no room for wicks. At 100%, both wicks must be absent. |
+
+### Hours to confirm
+
+The clock starts at the **close of the qualifying hourly candle**. The retest and confirmation must both happen before the deadline on completed 15-minute bars. A retest never restarts the clock.
+
+| Time allowed | What the window means |
+| --- | --- |
+| Exactly 1 hour | **Confirmation is impossible.** The form accepts 1, but only three 15-minute bars close before expiry. The pattern needs at least four. |
+| Over 1 to under 4 hours | Only quick setups have time for a retest, a new pivot and another push. |
+| 4 to under 8 hours | Allows a pullback and recovery within a few hours. Slower setups expire. |
+| 8 to under 12 hours | Allows a longer pause before the second move, still under half a day. |
+| **12 to under 24 hours** | **Default 12 hours** allows half a day. A morning breakout can confirm later that day. |
+| 24 to 48 hours | Allows one or two days. Review whether the original level still matters after a long delay. |
+
+For a 10:00 breakout and a 12-hour window, 21:45 is the last eligible 15-minute close. At 22:00 a pending setup expires unless invalidated first. A fresh crossing is needed. This timer never closes a position or sets a holding period.
+
 ## Set levels and follow a setup
 
 In **Settings**, enter resistance above support and save. New accounts start with nearby hourly turning points, or a 2% offset where none is found. Your saved levels stay fixed. Review them when the automatic areas move. Editing strategy rules rebuilds recent history silently.
