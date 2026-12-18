@@ -5,72 +5,22 @@ import {
   useEffect,
   type ReactNode,
 } from "react";
-import { Radar, LogOut } from "lucide-react";
+import { Radar, LogOut, Sun, Moon } from "lucide-react";
 import type { Profile, Language } from "../src/accounts";
 import type { Dashboard } from "../src/model";
-import { direction, stages } from "../src/locale";
+import { languages, i18n, isLanguage } from "../src/i18n";
 import type { Side } from "../src/model";
 import type { Stage } from "../src/engine";
 import "@fontsource-variable/vazirmatn";
-const errors: Record<string, [string, string]> = {
-  signup: [
-    "Choose a different username or check the field limits.",
-    "نام کاربری تکراری است یا یکی از فیلدها معتبر نیست.",
-  ],
-  login: [
-    "Incorrect username or password.",
-    "نام کاربری یا رمز عبور اشتباه است.",
-  ],
-  expired: ["Please sign in again.", "دوباره وارد شوید."],
-  slow: [
-    "Too many attempts. Try again in a minute.",
-    "تعداد درخواست‌ها زیاد است. یک دقیقه دیگر تلاش کنید.",
-  ],
-  closed: ["Registration is closed.", "ثبت‌نام بسته است."],
-  waiting: [
-    "Wait for market data or the current test to finish.",
-    "منتظر دریافت داده‌های بازار یا پایان آزمون فعلی بمانید.",
-  ],
-  noHistory: [
-    "Insufficient continuous history. Try a shorter period.",
-    "دادهٔ پیوسته کافی نیست. بازهٔ کوتاه‌تری را امتحان کنید.",
-  ],
-  invalidSettings: [
-    "Check the fields. Support must be below resistance. Liquidation must be above short entry or below long entry.",
-    "فیلدها را بررسی کنید. حمایت باید پایین‌تر از مقاومت باشد. قیمت لیکویید شورت بالاتر و قیمت لیکویید لانگ پایین‌تر از قیمت ورود است.",
-  ],
-  invalidTest: [
-    "Check the test parameters.",
-    "پارامترهای بک‌تست را بررسی کنید.",
-  ],
-  botUnavailable: [
-    "Bot unavailable. Check the server token and retry.",
-    "ربات در دسترس نیست. توکن سرور را بررسی و دوباره تلاش کنید.",
-  ],
-  sendFailed: [
-    "Delivery failed. Check bot access and network.",
-    "ارسال ناموفق بود. دسترسی ربات و شبکه را بررسی کنید.",
-  ],
-};
 const Locale = createContext<Language>("en");
 export function useCopy() {
-  const lang = useContext(Locale),
-    fa = lang === "fa",
-    t = (en: string, ir: string) => (fa ? ir : en);
+  const copy = i18n(useContext(Locale));
   return {
-    lang,
-    fa,
-    t,
-    sideText: (s: Side) => (fa ? direction(s) : s),
-    stageText: (s: Stage) => (fa ? stages[s] : s),
-    errorText: (code: string) =>
-      errors[code]?.[fa ? 1 : 0] ??
-      t(
-        "Request failed. Please retry.",
-        "درخواست ناموفق بود. دوباره تلاش کنید.",
-      ),
+    ...copy,
+    sideText: (s: Side) => copy.t(s),
+    stageText: (s: Stage) => copy.t(s),
     stamp: (time: number) =>
-      new Date(time * 1000).toLocaleString(fa ? "fa-IR" : "en-GB", {
+      new Date(time * 1000).toLocaleString(copy.locale, {
         timeZone: "Asia/Tehran",
         month: "short",
         day: "2-digit",
@@ -90,16 +40,18 @@ export async function post(url: string, body: unknown = {}) {
   if (!res.ok) throw Error(data.error);
   return data;
 }
+const Theme = createContext(false);
+export const useDark = () => useContext(Theme);
 function Access({
   language,
-  change,
+  preferences,
   enter,
 }: {
   language: Language;
-  change: (l: Language) => void;
+  preferences: ReactNode;
   enter: (p: Profile) => void;
 }) {
-  const { t, fa, errorText } = useCopy();
+  const { t, errorText } = useCopy();
   const [signup, flip] = useState(false),
     [busy, wait] = useState(false),
     [err, set] = useState("");
@@ -110,24 +62,10 @@ function Access({
           <b>
             <Radar /> Trade Sentinel
           </b>
-          <button
-            lang={fa ? "en" : "fa"}
-            onClick={() => change(fa ? "en" : "fa")}
-          >
-            {fa ? "English" : "فارسی"}
-          </button>
+          {preferences}
         </section>
-        <h1>
-          {signup
-            ? t("Create account", "ساخت حساب کاربری")
-            : t("Sign in", "ورود به حساب")}
-        </h1>
-        <p>
-          {t(
-            "Your ETH/USDT monitor, strategy and alerts.",
-            "پایش بازار اتریوم به تتر، استراتژی و هشدارهای شخصی شما",
-          )}
-        </p>
+        <h1>{signup ? t("account.createAccount") : t("account.signIn")}</h1>
+        <p>{t("account.yourETHUSDTMonitorStrategyAnd")}</p>
         <form
           key={String(signup)}
           onSubmit={async (e) => {
@@ -151,12 +89,12 @@ function Access({
         >
           {signup && (
             <label>
-              {t("Name", "نام")}
+              {t("account.name")}
               <input name="name" autoComplete="name" maxLength={64} required />
             </label>
           )}
           <label>
-            {t("Username", "نام کاربری")}
+            {t("account.username")}
             <input
               dir="ltr"
               name="username"
@@ -167,15 +105,10 @@ function Access({
             />
           </label>
           {signup && (
-            <small>
-              {t(
-                "English letters, numbers, dot, underscore or hyphen.",
-                "حروف انگلیسی، عدد، نقطه، زیرخط یا خط تیره",
-              )}
-            </small>
+            <small>{t("account.englishLettersNumbersDotUnderscoreOr")}</small>
           )}
           <label>
-            {t("Password", "رمز عبور")}
+            {t("account.password")}
             <input
               dir="ltr"
               type="password"
@@ -191,7 +124,7 @@ function Access({
             </p>
           )}
           <button disabled={busy} className="primary">
-            {signup ? t("Create account", "ثبت‌نام") : t("Sign in", "ورود")}
+            {signup ? t("account.submitSignup") : t("account.submitLogin")}
           </button>
         </form>
         <button
@@ -201,8 +134,8 @@ function Access({
           }}
         >
           {signup
-            ? t("Already registered? Sign in", "حساب دارید؟ وارد شوید")
-            : t("New here? Create account", "حساب ندارید؟ ثبت‌نام کنید")}
+            ? t("account.alreadyRegisteredSignIn")
+            : t("account.newHereCreateAccount")}
         </button>
       </article>
     </main>
@@ -219,13 +152,26 @@ export function Account({
   ) => ReactNode;
 }) {
   const [p, enter] = useState<Profile | null>(),
-    [guest, change] = useState<Language>("en"),
+    [guest, change] = useState<Language>(() => {
+      const value = localStorage.getItem("language");
+      return isLanguage(value) ? value : "en";
+    }),
     [fail, setFail] = useState(false);
   const language = p?.language ?? guest,
-    fa = language === "fa";
+    { dir, t } = i18n(language);
+  const [dark, setDark] = useState(() => {
+    const theme = localStorage.getItem("theme");
+    return theme
+      ? theme === "dark"
+      : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, [dark]);
   useEffect(() => {
     document.documentElement.lang = language;
-    document.documentElement.dir = fa ? "rtl" : "ltr";
+    document.documentElement.dir = dir;
+    localStorage.setItem("language", language);
   }, [language]);
   useEffect(() => {
     let current = true;
@@ -256,18 +202,37 @@ export function Account({
   const switcher = (
     <select
       className="languages"
-      aria-label={fa ? "زبان" : "Language"}
+      aria-label={t("language")}
       value={language}
-      onChange={(e) => update(e.target.value as Language)}
+      onChange={(e) => (p ? update : change)(e.target.value as Language)}
     >
-      <option value="en">English</option>
-      <option value="fa">فارسی</option>
+      {Object.entries(languages).map(([code, l]) => (
+        <option key={code} value={code} lang={code}>
+          {l.name}
+        </option>
+      ))}
     </select>
+  );
+  const action = t(dark ? "theme.light" : "theme.dark");
+  const preferences = (
+    <div className="preferences">
+      {switcher}
+      <button
+        aria-label={action}
+        title={action}
+        onClick={() => {
+          localStorage.setItem("theme", dark ? "light" : "dark");
+          setDark(!dark);
+        }}
+      >
+        {dark ? <Sun size={18} /> : <Moon size={18} />}
+      </button>
+    </div>
   );
   const controls = (
     <>
       <bdi className="username">{p?.name}</bdi>
-      {switcher}
+      {preferences}
       <button
         onClick={async () => {
           try {
@@ -281,33 +246,33 @@ export function Account({
         }}
       >
         <LogOut size={15} />
-        {fa ? "خروج" : "Log out"}
+        {t("account.logout")}
       </button>
     </>
   );
   return (
-    <Locale.Provider value={language}>
-      {fail && (
-        <p role="alert" className="bad">
-          {fa
-            ? "ارتباط با سرور برقرار نشد. دوباره تلاش کنید."
-            : "Server request failed. Retry."}
-        </p>
-      )}
-      {p === undefined ? null : p ? (
-        children(
-          p,
-          controls,
-          <label>
-            {fa ? "زبان حساب کاربری" : "Account language"}
-            {switcher}
-          </label>,
-          enter,
-        )
-      ) : (
-        <Access language={language} change={change} enter={enter} />
-      )}
-    </Locale.Provider>
+    <Theme.Provider value={dark}>
+      <Locale.Provider value={language}>
+        {fail && (
+          <p role="alert" className="bad">
+            {t("account.failed")}
+          </p>
+        )}
+        {p === undefined ? null : p ? (
+          children(
+            p,
+            controls,
+            <label>
+              {t("account.language")}
+              {switcher}
+            </label>,
+            enter,
+          )
+        ) : (
+          <Access language={language} preferences={preferences} enter={enter} />
+        )}
+      </Locale.Provider>
+    </Theme.Provider>
   );
 }
 export function Telegram({ d }: { d: Dashboard }) {
@@ -334,12 +299,11 @@ export function Telegram({ d }: { d: Dashboard }) {
   }
   return (
     <div>
-      <h3>{t("Telegram alerts", "هشدارهای تلگرام")}</h3>
+      <h3>{t("account.telegramAlerts")}</h3>
       {d.chatSuffix ? (
         <>
           <p>
-            {t("Private chat ending in", "چهار رقم آخر شناسهٔ چت خصوصی")}{" "}
-            <bdi>{d.chatSuffix}</bdi>
+            {t("account.privateChatEndingIn")} <bdi>{d.chatSuffix}</bdi>
           </p>
           <button
             type="button"
@@ -347,40 +311,28 @@ export function Telegram({ d }: { d: Dashboard }) {
             disabled={busy || !d.telegram}
             onClick={() => perform("test")}
           >
-            {t("Test Telegram", "ارسال پیام آزمایشی")}
+            {t("account.testTelegram")}
           </button>
           <button
             type="button"
             disabled={busy}
             onClick={() => perform("unlink")}
           >
-            {t("Disconnect", "قطع اتصال")}
+            {t("account.disconnect")}
           </button>
         </>
       ) : !d.bot ? (
-        <p>
-          {t(
-            "The server needs TELEGRAM_TOKEN in .env.",
-            "توکن ربات را در فایل .env سرور تنظیم کنید.",
-          )}
-        </p>
+        <p>{t("account.theServerNeedsTELEGRAMTOKENIn")}</p>
       ) : (
         <>
-          <p>
-            {t(
-              "Open your personal link and tap Start in the private chat. The link expires in five minutes. Do not share it. Each chat can belong to one account.",
-              "لینک اختصاصی خود را باز کنید و در گفت‌وگوی خصوصی با ربات روی Start بزنید. لینک پنج دقیقه اعتبار دارد. آن را برای کسی نفرستید. هر چت فقط به یک حساب وصل می‌شود.",
-            )}
-          </p>
+          <p>{t("account.openYourPersonalLinkAndTap")}</p>
           <button
             type="button"
             disabled={busy}
             className="selected"
             onClick={() => perform("link")}
           >
-            {url
-              ? t("Renew link", "دریافت لینک جدید")
-              : t("Connect Telegram", "اتصال به تلگرام")}
+            {url ? t("account.renewLink") : t("account.connectTelegram")}
           </button>
           {url && (
             <>
@@ -390,10 +342,10 @@ export function Telegram({ d }: { d: Dashboard }) {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {t("Open Telegram ↗", "باز کردن تلگرام ↗")}
+                {t("account.openTelegram")}
               </a>
               <button type="button" onClick={() => perform("unlink")}>
-                {t("Cancel", "لغو")}
+                {t("account.cancel")}
               </button>
             </>
           )}
@@ -402,7 +354,7 @@ export function Telegram({ d }: { d: Dashboard }) {
       {status && (
         <p role="status">
           {status === "ok"
-            ? t("Telegram accepted your message.", "تلگرام پیام را دریافت کرد.")
+            ? t("account.telegramAcceptedYourMessage")
             : errorText(status)}
         </p>
       )}

@@ -1,4 +1,4 @@
-import { useCopy } from "./account";
+import { useCopy, useDark } from "./account";
 import { useEffect, useRef, useState } from "react";
 import type { Bar } from "../src/engine";
 import {
@@ -8,17 +8,25 @@ import {
   LineStyle,
   type UTCTimestamp,
 } from "lightweight-charts";
-export function Chart({ bars, level }: { bars: Bar[]; level: number }) {
+export default function Chart({ bars, level }: { bars: Bar[]; level: number }) {
   const [hover, setHover] = useState<Bar>();
   const current = hover ?? bars.at(-1)!;
-  const { fa, t } = useCopy();
+  const { lang, t } = useCopy();
+  const dark = useDark();
   const ref = useRef<HTMLDivElement>(null);
   const render = useRef<(bars: Bar[]) => void>(() => {});
   useEffect(() => {
     const chart = createChart(ref.current!, {
       autoSize: true,
-      layout: { textColor: "#67728a", fontSize: 11 },
-      grid: { vertLines: { visible: false }, horzLines: { color: "#eff1f6" } },
+      layout: {
+        background: { color: dark ? "#172136" : "#ffffff" },
+        textColor: dark ? "#bdc9df" : "#67728a",
+        fontSize: 11,
+      },
+      grid: {
+        vertLines: { visible: false },
+        horzLines: { color: dark ? "#2d3952" : "#eff1f6" },
+      },
       rightPriceScale: {
         borderVisible: false,
         scaleMargins: { top: 0.09, bottom: 0.23 },
@@ -63,23 +71,23 @@ export function Chart({ bars, level }: { bars: Bar[]; level: number }) {
     render.current(bars);
     candles.createPriceLine({
       price: level,
-      color: "#6550dd",
+      color: dark ? "#907af2" : "#6550dd",
       lineStyle: LineStyle.Dashed,
       lineWidth: 2,
-      title: t("Level", "سطح"),
+      title: t("chart.level"),
     });
     chart
       .timeScale()
       .setVisibleLogicalRange({ from: bars.length - 81, to: bars.length + 5 });
     return () => chart.remove();
-  }, [level, fa]);
+  }, [level, lang, dark]);
   useEffect(() => render.current(bars), [bars]);
   return (
     <>
       <small className="ohlc">
-        {t("O", "باز")} {current.open.toFixed(2)} · {t("H", "بیشترین")}{" "}
-        {current.high.toFixed(2)} · {t("L", "کمترین")} {current.low.toFixed(2)}{" "}
-        · {t("C", "بسته")} {current.close.toFixed(2)} · {t("Vol", "حجم")}{" "}
+        {t("chart.o")} {current.open.toFixed(2)} · {t("chart.h")}{" "}
+        {current.high.toFixed(2)} · {t("chart.l")} {current.low.toFixed(2)} ·{" "}
+        {t("chart.c")} {current.close.toFixed(2)} · {t("chart.vol")}{" "}
         {current.volume.toFixed(4)} ETH
       </small>
       <div dir="ltr" className="plot" ref={ref} />

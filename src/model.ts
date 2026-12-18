@@ -1,4 +1,4 @@
-import type { Bar, Stage, Metrics, Frame, History, State } from "./engine.ts";
+import type { Bar, Metrics, Frame, History, State } from "./engine.ts";
 export const directions = ["Long", "Short"] as const;
 export type Side = (typeof directions)[number];
 export type Position = {
@@ -131,67 +131,6 @@ export function zones(bars: Bar[], price: number, atr: number) {
   };
 }
 export type Zones = ReturnType<typeof zones>;
-export function explain(side: Side, stage: Stage, s: Options) {
-  const r = levels(s, side),
-    up = side === "Long",
-    dir = up ? "above" : "below",
-    reverse = up ? "below" : "above";
-  return {
-    Watching:
-      "Waiting for a strong hourly close crossing " +
-      dir +
-      " " +
-      r.trigger.toFixed(2) +
-      " with enough volume.",
-    Breakout:
-      "The hourly move passed. Waiting for price to revisit " +
-      r.low.toFixed(2) +
-      "–" +
-      r.high.toFixed(2) +
-      " on lighter volume.",
-    Retest:
-      "Price revisited the level. Waiting for " +
-      (up
-        ? "a higher low and another push up"
-        : "a lower high and another push down") +
-      " with stronger volume and momentum.",
-    Confirmed:
-      "The pattern completed. A close " +
-      reverse +
-      " " +
-      r.stop.toFixed(2) +
-      " on the hourly chart cancels it. This does not predict the next move.",
-    Expired: "The setup ran out of time. A new crossing is required.",
-    Invalidated:
-      "The hourly close moved " +
-      reverse +
-      " " +
-      r.stop.toFixed(2) +
-      ". The prior setup no longer applies.",
-  }[stage];
-}
-export function reading(m: Record<Frame, Metrics>) {
-  const h = m["1h"],
-    q = m["15m"];
-  const trend =
-    h.close > h.ema20 && h.hist > 0
-      ? "Buyers have the hourly advantage."
-      : h.close < h.ema20 && h.hist < 0
-        ? "Sellers have the hourly advantage."
-        : "Hourly price and momentum give mixed signals.";
-  return (
-    trend +
-    " " +
-    (q.hist > 0
-      ? "Short-term momentum leans up."
-      : q.hist < 0
-        ? "Short-term momentum leans down."
-        : "Short-term momentum is flat.") +
-    (h.rsi >= 70 || h.rsi <= 30
-      ? " The hourly move is unusually stretched. A reversal is still uncertain."
-      : "")
-  );
-}
 export type Notice = {
   time: number;
   title: string;
@@ -214,7 +153,8 @@ export type Dashboard = {
   bot: boolean;
   chatSuffix?: string;
   telegram: boolean;
-  delivery: string;
+  delivery: "Off" | "Sent" | "Failed" | "Configured";
+  showHelp: boolean;
   history: Notice[];
 };
 export type Result = {

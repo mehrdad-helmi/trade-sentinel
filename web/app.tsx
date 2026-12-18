@@ -1,13 +1,15 @@
+import { Help, Welcome } from "./help";
 import { Account, Telegram, useCopy, post } from "./account";
 import { description, summary } from "../src/locale";
 import type { Profile } from "../src/accounts";
 import type { ReactNode } from "react";
-import { defaults, distance, pnl } from "../src/model";
+import { defaults } from "../src/model";
 import { risk } from "../src/alerts";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Radar,
+  BookOpen,
   Bell,
   BellRing,
   Check,
@@ -28,147 +30,48 @@ import {
 } from "../src/model";
 import type { Frame, Metrics } from "../src/engine";
 import { SettingsPanel, PositionPanel, Backtest, fmt } from "./tools";
-import { Chart } from "./chart";
+import { lazy, Suspense } from "react";
 import "./style.css";
 
+const Chart = lazy(() => import("./chart"));
 function useColumns() {
   const { t } = useCopy();
   const columns: [keyof Metrics, string, string][] = [
-    [
-      "close",
-      t("Close", "بسته شدن"),
-      t(
-        "Last finished candle price. A candle summarizes one time interval.",
-        "قیمت بسته شدن آخرین کندل. هر کندل تغییرات قیمت در یک بازه را نشان می‌دهد.",
-      ),
-    ],
-    [
-      "rsi",
-      "RSI 14",
-      t(
-        "Strength of recent moves from 0 to 100. Above 70 or below 30 can mean a stretched move, without guaranteeing a reversal.",
-        "شاخص قدرت نسبی بین صفر و صد است. بالای ۷۰ یا زیر ۳۰ می‌تواند نشانهٔ اشباع خرید یا فروش باشد، ولی تضمین برگشت نیست.",
-      ),
-    ],
-    [
-      "macd",
-      "MACD",
-      t(
-        "Fast minus slow moving average. Positive values put the fast average above the slow one.",
-        "اختلاف میانگین متحرک سریع و کند. عدد مثبت یعنی میانگین سریع بالاتر است.",
-      ),
-    ],
-    [
-      "signal",
-      t("Signal", "خط سیگنال"),
-      t(
-        "Smoothed MACD used as its comparison line.",
-        "میانگین هموارشدهٔ مکدی برای مقایسه با خط اصلی.",
-      ),
-    ],
-    [
-      "hist",
-      "MACD Δ",
-      t(
-        "MACD minus its signal line. Positive values favor upward momentum, negative values favor downward momentum.",
-        "اختلاف مکدی و خط سیگنال. مقدار مثبت نشان‌دهندهٔ مومنتوم صعودی و مقدار منفی نشانهٔ مومنتوم نزولی است.",
-      ),
-    ],
+    ["close", t("app.close"), t("app.lastFinishedCandlePriceACandle")],
+    ["rsi", "RSI 14", t("app.strengthOfRecentMovesFrom0")],
+    ["macd", "MACD", t("app.fastMinusSlowMovingAveragePositive")],
+    ["signal", t("app.signal"), t("app.smoothedMACDUsedAsItsComparison")],
+    ["hist", "MACD Δ", t("app.macdMinusItsSignalLinePositive")],
     ...([20, 50, 200] as const).map(
       (n) =>
-        [
-          "ema" + n,
-          "EMA " + n,
-          t(
-            "Average over " +
-              n +
-              " bars that gives more weight to recent prices. Trading above it favors buyers.",
-            "میانگین متحرک نمایی " +
-              n +
-              " کندلی به قیمت‌های اخیر وزن بیشتری می‌دهد. قرار گرفتن قیمت بالای آن به نفع خریداران است.",
-          ),
-        ] as [keyof Metrics, string, string],
+        ["ema" + n, "EMA " + n, t("app.emaHint", { n })] as [
+          keyof Metrics,
+          string,
+          string,
+        ],
     ),
-    [
-      "atr",
-      "ATR 14",
-      t(
-        "Average recent range in USDT. Larger swings increase the risk of hitting a liquidation level in either direction.",
-        "میانگین دامنهٔ واقعی نوسان به تتر. نوسان بیشتر احتمال رسیدن به قیمت لیکویید را در هر دو جهت بالا می‌برد.",
-      ),
-    ],
-    [
-      "vwap",
-      "VWAP",
-      t(
-        "Average price weighted by volume since Tehran midnight. Shown through 1h only.",
-        "میانگین موزون قیمت بر اساس حجم از نیمه‌شب به وقت تهران. برای تایم‌فریم یک‌ساعته و پایین‌تر.",
-      ),
-    ],
-    [
-      "relative",
-      t("Volume ×", "حجم نسبی"),
-      t(
-        "Volume divided by the previous 20 bars’ average. 1.5 means 50% higher activity.",
-        "نسبت حجم به میانگین ۲۰ کندل قبلی. عدد ۱٫۵ یعنی حجم ۵۰ درصد بیشتر است.",
-      ),
-    ],
-    [
-      "body",
-      t("Body ratio", "نسبت بدنه"),
-      t(
-        "How much of the high-to-low range was covered between open and close. Direction matters too.",
-        "نسبت اندازهٔ بدنهٔ کندل به کل دامنهٔ آن. جهت کندل هم مهم است.",
-      ),
-    ],
+    ["atr", "ATR 14", t("app.averageRecentRangeInUSDTLarger")],
+    ["vwap", "VWAP", t("app.averagePriceWeightedByVolumeSince")],
+    ["relative", t("app.volume"), t("app.volumeDividedByThePrevious20")],
+    ["body", t("app.bodyRatio"), t("app.howMuchOfTheHighTo")],
     [
       "lower",
-      t("BB low", "باند پایینی بولینگر"),
-      t(
-        "Lower volatility band, two standard deviations below the 20-bar average.",
-        "دو انحراف معیار پایین‌تر از میانگین ۲۰ کندل.",
-      ),
+      t("app.bbLow"),
+      t("app.lowerVolatilityBandTwoStandardDeviations"),
     ],
     [
       "upper",
-      t("BB high", "باند بالایی بولینگر"),
-      t(
-        "Upper volatility band, two standard deviations above the 20-bar average. A touch alone does not confirm a turn.",
-        "دو انحراف معیار بالاتر از میانگین ۲۰ کندل. لمس باند به‌تنهایی برگشت را تأیید نمی‌کند.",
-      ),
+      t("app.bbHigh"),
+      t("app.upperVolatilityBandTwoStandardDeviations"),
     ],
-    [
-      "fib50",
-      t("Fib 50%", "فیبوناچی ۵۰٪"),
-      t(
-        "Midpoint of the last 50 bars’ range. A reference price only.",
-        "نقطهٔ میانی دامنهٔ ۵۰ کندل اخیر، فقط برای مقایسه.",
-      ),
-    ],
-    [
-      "fib618",
-      t("Fib 61.8%", "فیبوناچی ۶۱٫۸٪"),
-      t(
-        "Price 61.8% down from the 50-bar high toward the low. A possible reaction area.",
-        "سطح اصلاح ۶۱٫۸ درصد از سقف ۵۰ کندل اخیر به سمت کف. یکی از نواحی احتمالی واکنش قیمت.",
-      ),
-    ],
+    ["fib50", t("app.fib50"), t("app.midpointOfTheLast50Bars")],
+    ["fib618", t("app.fib618"), t("app.price618DownFromThe")],
     [
       "divergence",
-      t("Bearish divergence", "واگرایی منفی"),
-      t(
-        "Price made a higher peak while RSI made a lower peak. Buyers may be weakening.",
-        "قیمت سقف بالاتر و شاخص قدرت نسبی سقف پایین‌تر ساخته است. احتمال ضعف خریداران وجود دارد.",
-      ),
+      t("app.bearishDivergence"),
+      t("app.priceMadeAHigherPeakWhile"),
     ],
-    [
-      "bullish",
-      t("Bullish divergence", "واگرایی مثبت"),
-      t(
-        "Price made a lower low while RSI made a higher low. Sellers may be weakening.",
-        "قیمت کف پایین‌تر و شاخص قدرت نسبی کف بالاتر ساخته است. احتمال ضعف فروشندگان وجود دارد.",
-      ),
-    ],
+    ["bullish", t("app.bullishDivergence"), t("app.priceMadeALowerLowWhile")],
   ];
   return columns;
 }
@@ -184,18 +87,13 @@ function Technical({
   return (
     <>
       <article>
-        <h3>{t("Timeframe overview", "نمای کلی تایم‌فریم‌ها")}</h3>
-        <p>
-          {t(
-            "Closed bars only · Scroll horizontally for all values. Select an interval to update the chart.",
-            "فقط کندل‌های بسته‌شده · برای دیدن همهٔ مقادیر جدول را افقی جابه‌جا کنید. برای تغییر نمودار، تایم‌فریم را انتخاب کنید.",
-          )}
-        </p>
+        <h3>{t("app.timeframeOverview")}</h3>
+        <p>{t("app.closedBarsOnlyScrollHorizontallyFor")}</p>
         <div className="scroll">
           <table>
             <thead>
               <tr>
-                <th>{t("Interval", "تایم‌فریم")}</th>
+                <th>{t("app.interval")}</th>
                 {columns.map(([key, name, tip]) => (
                   <th key={key} title={tip}>
                     {name}
@@ -221,8 +119,8 @@ function Technical({
                       >
                         {typeof v === "boolean"
                           ? v
-                            ? t("Yes", "بله")
-                            : t("No", "خیر")
+                            ? t("app.yes")
+                            : t("app.no")
                           : v == null
                             ? "—"
                             : fmt(v)}
@@ -251,18 +149,18 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
     bull = h.close > last.open;
   const checks: [string, string, boolean][] = [
     [
-      t("Hourly close", "بسته شدن یک‌ساعته"),
+      t("app.hourlyClose"),
       fmt(h.close) + (up ? " > " : " < ") + fmt(r.trigger),
       k * (h.close - r.trigger) > 0,
     ],
     [
-      t("Volume · 1h", "حجم یک‌ساعته"),
+      t("app.volume1h"),
       fmt(h.relative) + "× / " + s.volume + "×",
       h.relative >= s.volume,
     ],
     [
-      t("Body · 1h", "بدنهٔ یک‌ساعته"),
-      (bull ? t("Up ", "صعودی ") : t("Down ", "نزولی ")) +
+      t("app.body1h"),
+      (bull ? t("app.up") : t("app.down")) +
         Math.round(100 * h.body) +
         "% / " +
         s.body +
@@ -276,17 +174,13 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
     ],
     ["MACD Δ · 15m", fmt(q.hist), k * q.hist > 0],
     [
-      (up ? t("Above", "بالای") : t("Below", "زیر")) + " EMA 20 · 15m",
+      (up ? t("app.above") : t("app.below")) + " EMA 20 · 15m",
       fmt(q.ema20),
       k * (q.close - q.ema20) > 0,
     ],
     [
-      up
-        ? t(t("Bearish divergence", "واگرایی منفی"), "واگرایی منفی")
-        : t(t("Bullish divergence", "واگرایی مثبت"), "واگرایی مثبت"),
-      (up ? q.divergence : q.bullish)
-        ? t("Detected", "دیده شد")
-        : t("None", "ندارد"),
+      up ? t("app.bearishDivergence") : t("app.bullishDivergence"),
+      (up ? q.divergence : q.bullish) ? t("app.detected") : t("app.none"),
       !(up ? q.divergence : q.bullish),
     ],
   ];
@@ -294,19 +188,18 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
     <>
       <div className="stage">
         <label>
-          {sideText(side)} ·{" "}
-          {up ? t("PRICE RISE", "رشد قیمت") : t("PRICE FALL", "افت قیمت")}
+          {sideText(side)} · {up ? t("app.priceRISE") : t("app.priceFALL")}
         </label>
         <h2>{stageText(state.stage)}</h2>
         {description(side, state.stage, s, lang)}
         {state.started && (
           <div>
-            {t("Expires ", "پایان مهلت · ")}
+            {t("app.expires")}
             {stamp(state.started + s.hours * 3600)}
           </div>
         )}
       </div>
-      <label>{t("LATEST CLOSED BARS", "آخرین کندل‌های بسته‌شده")}</label>
+      <label>{t("app.latestCLOSEDBARS")}</label>
       {checks.map(([name, value, ok]) => (
         <section className="row" key={name}>
           {ok ? (
@@ -320,48 +213,27 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
         </section>
       ))}
       <p>
-        {t("Revisit", "پولبک")} {fmt(r.low)}–{fmt(r.high)} ·{" "}
-        {t("Cancel on hourly close", "ابطال با بسته شدن کندل یک‌ساعته")}{" "}
-        {up ? t("below", "زیر") : t("above", "بالای")} {fmt(r.stop)}.{" "}
-        {t(
-          "Checks show current values. Confirmation also requires the steps in order.",
-          "این مقادیر مربوط به آخرین کندل‌ها هستند. برای تأیید، ترتیب مراحل هم مهم است.",
-        )}
+        {t("app.revisit")} {fmt(r.low)}–{fmt(r.high)} ·{" "}
+        {t("app.cancelOnHourlyClose")} {up ? t("below") : t("above")}{" "}
+        {fmt(r.stop)}. {t("app.checksShowCurrentValuesConfirmationAlso")}
       </p>
     </>
   );
 }
 function Alerts({ d }: { d: Dashboard }) {
-  const { t, fa, stamp, errorText } = useCopy();
+  const { t, stamp, errorText } = useCopy();
   const [message, set] = useState(""),
     [busy, wait] = useState(false);
   return (
     <article>
       <section>
-        <b>{t("Signal history", "تاریخچهٔ سیگنال‌ها")}</b>
+        <b>{t("app.signalHistory")}</b>
         <small>
-          {t("Telegram", "تلگرام")} ·{" "}
-          {fa
-            ? (
-                {
-                  Off: "خاموش",
-                  Sent: "ارسال شد",
-                  Failed: "ناموفق",
-                  Configured: "متصل",
-                } as Record<string, string>
-              )[d.delivery]
-            : d.delivery}
+          {t("app.telegram")} · {t(`delivery.${d.delivery}`)}
         </small>
       </section>
       <div className="history">
-        {!d.history.length && (
-          <p>
-            {t(
-              "No changes yet. Price alerts work independently of the setup.",
-              "هنوز تغییری ثبت نشده است. هشدار قیمت مستقل از الگو عمل می‌کند.",
-            )}
-          </p>
-        )}
+        {!d.history.length && <p>{t("app.noChangesYetPriceAlertsWork")}</p>}
         {d.history.map((n, i) => (
           <details key={i}>
             <summary>
@@ -379,12 +251,7 @@ function Alerts({ d }: { d: Dashboard }) {
           wait(true);
           try {
             await post("test", {});
-            set(
-              t(
-                "Telegram accepted the test message.",
-                "تلگرام پیام آزمایشی را دریافت کرد.",
-              ),
-            );
+            set(t("app.telegramAcceptedTheTestMessage"));
           } catch (e) {
             set(errorText((e as Error).message));
           } finally {
@@ -392,17 +259,10 @@ function Alerts({ d }: { d: Dashboard }) {
           }
         }}
       >
-        {busy
-          ? t("Sending…", "در حال ارسال…")
-          : t("Test Telegram", "تست تلگرام")}
+        {busy ? t("app.sending") : t("app.testTelegram")}
       </button>
       <p role="status">
-        {d.telegram
-          ? message
-          : t(
-              "Connect Telegram in Settings.",
-              "در تنظیمات به تلگرام وصل شوید.",
-            )}
+        {d.telegram ? message : t("app.connectTelegramInSettings")}
       </p>
     </article>
   );
@@ -417,7 +277,7 @@ function Market({
   configure: () => void;
 }) {
   const columns = useColumns(),
-    { t, fa, lang, stamp, sideText, stageText } = useCopy();
+    { t, lang, stamp, sideText, stageText } = useCopy();
   const [frame, select] = useState<Frame>("1h"),
     [side, choose] = useState<Side>("Long"),
     [live, toggle] = useState(true);
@@ -430,26 +290,24 @@ function Market({
     <>
       <section className="title">
         <div>
-          <label>{t("NOBITEX / ETHEREUM", "نوبیتکس / اتریوم")}</label>
+          <label>{t("app.nobitexETHEREUM")}</label>
           <h1 dir="ltr">
             ETH <span>/ USDT</span> &nbsp; {fmt(d.price)}
           </h1>
           <small>
             {fmt(delta)}
-            {t("% from", "٪ فاصله تا")}{" "}
-            {side === "Long"
-              ? t("resistance", "مقاومت")
-              : t("support", "حمایت")}{" "}
-            {t("at", "در قیمت")} {fmt(r.level)}
+            {t("app.from")}{" "}
+            {side === "Long" ? t("app.resistance") : t("app.support")}{" "}
+            {t("app.at")} {fmt(r.level)}
           </small>
         </div>
         <small>
-          {stamp(d.asOf)} · {t("Tehran", "تهران")}
+          {stamp(d.asOf)} · {t("app.tehran")}
         </small>
       </section>
       {!technical && (
         <article className="brief">
-          <b>{t("What’s happening", "وضعیت بازار")}</b>
+          <b>{t("app.whatSHappening")}</b>
           <p>{summary(d.metrics, lang)}</p>
           {directions.map((dir) => (
             <p key={dir}>
@@ -460,24 +318,10 @@ function Market({
             </p>
           ))}
           {d.settings.position ? (
-            <b>
-              {fa
-                ? distance(d.settings.position, d.price) <= 0
-                  ? "قیمت به سطح لیکویید ثبت‌شده رسیده است. صرافی را بررسی کنید."
-                  : sideText(d.settings.position.side) +
-                    " · فاصله تا لیکویید " +
-                    fmt(distance(d.settings.position, d.price)) +
-                    "٪ است. رشد یک درصدی قیمت، سود و زیان ناخالص را به این میزان تغییر می‌دهد · " +
-                    fmt(
-                      pnl(d.settings.position, d.price * 1.01) -
-                        pnl(d.settings.position, d.price),
-                    ) +
-                    " تتر"
-                : risk(d.settings, d.price)}
-            </b>
+            <b>{risk(d.settings, d.price, lang)}</b>
           ) : (
             <button className="primary" onClick={configure}>
-              {t("Add my position", "ثبت موقعیت من")}
+              {t("app.addMyPosition")}
             </button>
           )}
         </article>
@@ -485,7 +329,7 @@ function Market({
       <div className="grid">
         <article>
           <section>
-            <b>{t("Price & volume", "قیمت و حجم معاملات")}</b>
+            <b>{t("app.priceVolume")}</b>
             <div>
               {(Object.keys(d.bars) as Frame[]).map((x) => (
                 <button
@@ -500,10 +344,10 @@ function Market({
           </section>
           <section>
             <small>
-              {t("Last close", "آخرین قیمت بسته شدن")} {fmt(m.close)} ·{" "}
+              {t("app.lastClose")} {fmt(m.close)} ·{" "}
               {live && f
-                ? t("Last bar still forming", "کندل آخر هنوز بسته نشده")
-                : t("Closed candles only", "فقط کندل‌های بسته‌شده")}
+                ? t("app.lastBarStillForming")
+                : t("app.closedCandlesOnly")}
             </small>
             <label className="inline">
               <input
@@ -511,14 +355,16 @@ function Market({
                 checked={live}
                 onChange={() => toggle(!live)}
               />
-              {t("Live candle", "کندل زنده")}
+              {t("app.liveCandle")}
             </label>
           </section>
-          <Chart
-            key={frame}
-            bars={live && f ? [...bars, f] : bars}
-            level={r.level}
-          />
+          <Suspense fallback={<div className="plot" aria-busy="true" />}>
+            <Chart
+              key={frame}
+              bars={live && f ? [...bars, f] : bars}
+              level={r.level}
+            />
+          </Suspense>
           <footer>
             {(["rsi", "macd", "atr", "vwap"] as const).map((key) => {
               const [, name, tip] = columns.find((x) => x[0] === key)!;
@@ -532,7 +378,7 @@ function Market({
         </article>
         <article>
           <section>
-            <b>{t("Setup monitor", "پایش الگو")}</b>
+            <b>{t("app.setupMonitor")}</b>
             <div>
               {directions.map((x) => (
                 <button
@@ -559,19 +405,14 @@ function Market({
       )}
       <div className="grid">
         <article>
-          <h3>{t("Where price has turned", "نقاط چرخش قیمت")}</h3>
-          <p>
-            {t(
-              "Buyers previously stepped in near support. Sellers stepped in near resistance. These hourly turning points can break. They don’t change your strategy automatically.",
-              "در گذشته خریداران نزدیک حمایت و فروشندگان نزدیک مقاومت وارد شده‌اند. این سطوح یک‌ساعته ممکن است شکسته شوند و استراتژی شما را خودکار تغییر نمی‌دهند.",
-            )}
-          </p>
+          <h3>{t("app.wherePriceHasTurned")}</h3>
+          <p>{t("app.buyersPreviouslySteppedInNearSupport")}</p>
           {(["below", "above"] as const).map((key) => (
             <div key={key}>
               <b>
                 {key === "below"
-                  ? t("Support below", "حمایت‌های پایین‌تر")
-                  : t("Resistance above", "مقاومت‌های بالاتر")}
+                  ? t("app.supportBelow")
+                  : t("app.resistanceAbove")}
               </b>
               <section className="zones">
                 {d.zones[key].length ? (
@@ -579,21 +420,18 @@ function Market({
                     <span key={z.value}>
                       {fmt(z.value)}{" "}
                       <small>
-                        {z.hits}{" "}
-                        {fa ? "نقطهٔ چرخش" : z.hits === 1 ? "pivot" : "pivots"}
+                        {z.hits} {t(z.hits === 1 ? "app.pivot" : "app.pivots")}
                       </small>
                     </span>
                   ))
                 ) : (
-                  <p>{t("No recent turns found", "نقطهٔ چرخش اخیر پیدا نشد")}</p>
+                  <p>{t("app.noRecentTurnsFound")}</p>
                 )}
               </section>
             </div>
           ))}
           <details>
-            <summary>
-              {t("How to read the indicators", "راهنمای اندیکاتورها")}
-            </summary>
+            <summary>{t("app.howToReadTheIndicators")}</summary>
             {columns.map(([k, label, tip]) => (
               <p key={k}>
                 <b>{label}</b> · {tip}
@@ -603,7 +441,7 @@ function Market({
         </article>
         {technical ? (
           <article>
-            <h3>{t("Strategy reference", "مرور استراتژی")}</h3>
+            <h3>{t("app.strategyReference")}</h3>
             {directions.map((x) => (
               <p key={x}>
                 <b>
@@ -613,12 +451,7 @@ function Market({
                 {description(x, d.states[x].stage, d.settings, lang)}
               </p>
             ))}
-            <p>
-              {t(
-                "Personal position and alert history are hidden on this tab. The configured levels are visible.",
-                "اطلاعات موقعیت و تاریخچهٔ هشدارها در این صفحه پنهان است. سطوح تنظیم‌شده دیده می‌شوند.",
-              )}
-            </p>
+            <p>{t("app.personalPositionAndAlertHistoryAre")}</p>
           </article>
         ) : (
           <Alerts d={d} />
@@ -627,7 +460,13 @@ function Market({
     </>
   );
 }
-const pages = ["Overview", "Technical", "Backtest", "Settings"] as const;
+const pages = [
+  "Overview",
+  "Technical",
+  "Backtest",
+  "Settings",
+  "Help",
+] as const;
 function App({
   profile,
   controls,
@@ -639,7 +478,7 @@ function App({
   language: ReactNode;
   update: (p: Profile) => void;
 }) {
-  const { fa, t } = useCopy();
+  const { t } = useCopy();
   const preference = "alerts." + profile.id;
   const [page, go] = useState<(typeof pages)[number]>("Overview"),
     [d, set] = useState<Dashboard>(),
@@ -688,18 +527,14 @@ function App({
       (!window.Notification ||
         (await Notification.requestPermission()) !== "granted")
     )
-      return alert(
-        t(
-          "Allow browser notifications first.",
-          "ابتدا اجازهٔ نمایش اعلان را در مرورگر بدهید.",
-        ),
-      );
+      return alert(t("app.allowBrowserNotificationsFirst"));
     localStorage[preference] = alerts ? "off" : "on";
     enable(!alerts);
   }
   const live = online && d?.status === "Live" && now - d.asOf < 45;
   return (
     <>
+      {d?.showHelp && <Welcome open={() => go("Help")} />}
       <header>
         <nav>
           <Radar size={26} />
@@ -708,16 +543,14 @@ function App({
           <small className={live ? "ok" : "bad"}>
             ●{" "}
             {live
-              ? t("Live", "زنده")
+              ? t("app.live")
               : d?.status === "Connecting"
-                ? t("Connecting", "در حال اتصال")
-                : t("Paused", "متوقف")}
+                ? t("app.connecting")
+                : t("app.paused")}
           </small>
           <button onClick={toggle}>
             {alerts ? <BellRing size={16} /> : <Bell size={16} />}{" "}
-            {alerts
-              ? t("Browser on", "اعلان فعال")
-              : t("Browser off", "اعلان غیرفعال")}
+            {alerts ? t("app.browserOn") : t("app.browserOff")}
           </button>
           {controls}
         </nav>
@@ -725,31 +558,32 @@ function App({
       <main>
         <div className="tabs">
           {pages.map((x, i) => {
-            const Icon = [Activity, ChartCandlestick, HistoryIcon, Settings][i];
+            const Icon = [
+              Activity,
+              ChartCandlestick,
+              HistoryIcon,
+              Settings,
+              BookOpen,
+            ][i];
             return (
               <button
                 key={x}
+                aria-current={x === page ? "page" : undefined}
                 className={x === page ? "selected" : ""}
                 onClick={() => go(x)}
               >
                 <Icon size={16} />
-                {fa ? ["نمای کلی", "تحلیل تکنیکال", "بک‌تست", "تنظیمات"][i] : x}
+                {t(`page.${x}`)}
               </button>
             );
           })}
         </div>
-        {!live && (
+        {!live && page !== "Help" && (
           <p className="bad">
             {d?.bars
-              ? t(
-                  "Showing last known values.",
-                  "آخرین داده‌های در دسترس نمایش داده می‌شوند.",
-                )
-              : t(
-                  "Waiting for current market data.",
-                  "در انتظار داده‌های جدید بازار.",
-                )}{" "}
-            {t("Retrying automatically.", "تلاش مجدد خودکار است.")}{" "}
+              ? t("app.showingLastKnownValues")
+              : t("app.waitingForCurrentMarketData")}{" "}
+            {t("app.retryingAutomatically")}{" "}
             {d?.reason?.match(/HTTP [0-9]+/)?.[0]}
           </p>
         )}
@@ -759,7 +593,10 @@ function App({
             {d && <Telegram d={d} />}
           </article>
         )}
-        {d &&
+        {page === "Help" ? (
+          <Help />
+        ) : (
+          d &&
           (page === "Settings" ? (
             <SettingsPanel
               s={d.settings ?? defaults(0)}
@@ -774,16 +611,11 @@ function App({
               configure={() => go("Settings")}
             />
           ) : (
-            <p>
-              {t("Loading closed candles…", "در حال دریافت کندل‌های بسته‌شده…")}
-            </p>
-          ))}
+            <p>{t("app.loadingClosedCandles")}</p>
+          ))
+        )}
         <p>
-          {t(
-            "Read-only · Estimates in USDT · Tehran time",
-            "فقط برای پایش · برآوردها به تتر · ساعت تهران",
-          )}{" "}
-          ·{" "}
+          {t("app.readOnlyEstimatesInUSDTTehran")} ·{" "}
           <a href="https://www.tradingview.com/">
             TradingView Lightweight Charts™ © 2026 TradingView, Inc.
           </a>

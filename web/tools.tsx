@@ -86,106 +86,67 @@ export function SettingsPanel({ s, done }: { s: Settings; done: () => void }) {
     >
       <div className="cards">
         <article>
-          <h3>{t("My position", "موقعیت من")}</h3>
+          <h3>{t("tools.myPosition")}</h3>
           <label className="inline">
             <input
               type="checkbox"
               checked={active}
               onChange={(e) => setActive(e.target.checked)}
             />{" "}
-            {t("Monitor an open position", "پایش موقعیت باز")}
+            {t("tools.monitorAnOpenPosition")}
           </label>
-          <p>
-            {t(
-              "Copy these numbers from ETH/USDT in Nobitex. Update them manually after any change. Turning monitoring off and saving removes this position.",
-              "مقادیر را از موقعیت اتریوم به تتر در نوبیتکس وارد کنید و پس از هر تغییر به‌روز کنید. با غیرفعال کردن پایش و ذخیره، اطلاعات موقعیت از برنامه حذف می‌شود.",
-            )}
-          </p>
+          <p>{t("tools.copyTheseNumbersFromETHUSDT")}</p>
           {active && (
             <div className="form">
               <label>
-                {t("Direction", "جهت معامله")}
+                {t("tools.direction")}
                 <select name="side" required defaultValue={p?.side ?? ""}>
                   <option value="" disabled>
-                    {t("Select direction", "انتخاب جهت")}
+                    {t("tools.selectDirection")}
                   </option>
-                  <option value="Short">{t("Short", "شورت")}</option>
-                  <option value="Long">{t("Long", "لانگ")}</option>
+                  <option value="Short">{t("tools.short")}</option>
+                  <option value="Long">{t("tools.long")}</option>
                 </select>
               </label>
-              {field(
-                "entry",
-                t("Entry price · USDT", "قیمت ورود · تتر"),
-                p?.entry,
-              )}
-              {field(
-                "size",
-                t("Full size · ETH", "مقدار تعهد · اتریوم"),
-                p?.size,
-              )}
-              {field(
-                "margin",
-                t("Margin · USDT", "وجه تضمین · تتر"),
-                p?.margin,
-              )}
-              {field(
-                "leverage",
-                t("Leverage ×", "ضریب ×"),
-                p?.leverage,
-                1,
-                125,
-              )}
+              {field("entry", t("tools.entryPriceUSDT"), p?.entry)}
+              {field("size", t("tools.fullSizeETH"), p?.size)}
+              {field("margin", t("tools.marginUSDT"), p?.margin)}
+              {field("leverage", t("tools.leverage"), p?.leverage, 1, 125)}
               {field(
                 "liquidation",
-                t("Exchange liquidation price", "قیمت لیکویید در صرافی"),
+                t("tools.exchangeLiquidationPrice"),
                 p?.liquidation,
               )}
             </div>
           )}
-          <p>
-            {t(
-              "Use the full ETH amount. Leverage is already reflected in size. The exchange may use a different price for liquidation.",
-              "کل مقدار تعهد را به اتریوم وارد کنید. ضریب در حجم لحاظ شده است. صرافی ممکن است برای لیکویید کردن از قیمت معیار دیگری استفاده کند.",
-            )}
-          </p>
+          <p>{t("tools.useTheFullETHAmountLeverage")}</p>
         </article>
         <article>
-          <h3>{t("Alerts & reports", "هشدارها و گزارش‌ها")}</h3>
+          <h3>{t("tools.alertsReports")}</h3>
           <label>
-            {t(
-              "Price crossings in either direction",
-              "هشدار عبور قیمت در هر دو جهت",
-            )}
+            {t("tools.priceCrossingsInEitherDirection")}
             <input
               dir="ltr"
               name="prices"
               defaultValue={s.prices.join(", ")}
-              placeholder={t(
-                "Separate prices with commas",
-                "قیمت‌ها را با ویرگول جدا کنید",
-              )}
+              placeholder={t("tools.separatePricesWithCommas")}
             />
           </label>
-          <p>
-            {t(
-              "Up to 20 prices. Crossings use sampled prices and can miss brief spikes.",
-              "حداکثر ۲۰ قیمت وارد کنید. ممکن است نوسان‌های کوتاه بین دو بررسی ثبت نشوند.",
-            )}
-          </p>
+          <p>{t("tools.upTo20PricesCrossingsUse")}</p>
           <div className="form">
             {field(
               "warning",
-              t("Liquidation warning %", "آستانهٔ هشدار لیکویید · درصد"),
+              t("tools.liquidationWarning"),
               s.warning,
               0.1,
               100,
             )}
             <label>
-              {t("Market summary", "خلاصهٔ بازار")}
+              {t("tools.marketSummary")}
               <select name="summary" defaultValue={s.summary}>
                 {[0, 15, 30, 60, 240, 1440].map((x) => (
                   <option key={x} value={x}>
-                    {x ? x + t(" min", " دقیقه") : t("Off", "خاموش")}
+                    {x ? x + t("tools.min") : t("tools.off")}
                   </option>
                 ))}
               </select>
@@ -193,73 +154,33 @@ export function SettingsPanel({ s, done }: { s: Settings; done: () => void }) {
           </div>
           <label className="inline">
             <input name="startup" type="checkbox" defaultChecked={s.startup} />{" "}
-            {t(
-              "Send Telegram on startup",
-              "ارسال پیام تلگرام هنگام راه‌اندازی سرور",
-            )}
+            {t("tools.sendTelegramOnStartup")}
           </label>
-          <p>
-            {t(
-              "Your linked chat receives alerts without your entry, size, margin or profit.",
-              "قیمت ورود، حجم، وجه تضمین و سود شما در پیام‌های تلگرام ارسال نمی‌شوند.",
-            )}
-          </p>
+          <p>{t("tools.yourLinkedChatReceivesAlertsWithout")}</p>
         </article>
         <article className="wide">
-          <h3>{t("Strategy settings", "تنظیمات استراتژی")}</h3>
-          <p>
-            {t(
-              "Resistance is the ceiling buyers need to break. Support is the floor sellers need to break. Changing these rules rebuilds both setups from available recent candles, without sending old alerts.",
-              "مقاومت سقفی است که خریداران باید بشکنند و حمایت کفی است که فروشندگان باید بشکنند. تغییر این تنظیمات هر دو سناریو را با کندل‌های اخیر بازسازی می‌کند. هشدارهای قبلی ارسال نمی‌شوند.",
-            )}
-          </p>
+          <h3>{t("tools.strategySettings")}</h3>
+          <p>{t("tools.resistanceIsTheCeilingBuyersNeed")}</p>
           <div className="form">
-            {field(
-              "level",
-              t("Long resistance", "مقاومت برای لانگ"),
-              s.level || undefined,
-            )}
-            {field(
-              "support",
-              t("Short support", "حمایت برای شورت"),
-              s.support || undefined,
-            )}
+            {field("level", t("tools.longResistance"), s.level || undefined)}
+            {field("support", t("tools.shortSupport"), s.support || undefined)}
             {field(
               "volume",
-              t("Minimum volume × average", "حداقل حجم نسبت به میانگین"),
+              t("tools.minimumVolumeAverage"),
               s.volume,
               0.1,
               20,
             )}
-            {field(
-              "body",
-              t("Minimum candle body %", "حداقل درصد بدنهٔ کندل"),
-              s.body,
-              0,
-              100,
-            )}
-            {field(
-              "hours",
-              t("Hours to confirm", "مهلت تأیید به ساعت"),
-              s.hours,
-              1,
-              48,
-            )}
+            {field("body", t("tools.minimumCandleBody"), s.body, 0, 100)}
+            {field("hours", t("tools.hoursToConfirm"), s.hours, 1, 48)}
           </div>
-          <p>
-            {t(
-              "Higher volume and body thresholds filter out smaller moves. Retest and cancellation prices scale with the levels. Editing these levels does not edit your price alerts.",
-              "با افزایش حداقل حجم و اندازهٔ بدنه، حرکت‌های ضعیف‌تر حذف می‌شوند. محدودهٔ پولبک و سطح ابطال متناسب با حمایت و مقاومت تغییر می‌کنند. هشدارهای قیمت مستقل‌اند.",
-            )}
-          </p>
+          <p>{t("tools.higherVolumeAndBodyThresholdsFilter")}</p>
           {error && (
             <p role="alert" className="bad">
               {errorText(error)}
             </p>
           )}
-          <button className="primary">
-            {t("Save settings", "ذخیرهٔ تنظیمات")}
-          </button>
+          <button className="primary">{t("tools.saveSettings")}</button>
         </article>
       </div>
     </form>
@@ -277,22 +198,20 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
     r = levels(d.settings, side);
   const favorable = p.side === "Short" ? d.zones.below : d.zones.above;
   const rows = [
-    { name: t("Close now", "بستن در قیمت فعلی"), v: d.price },
+    { name: t("tools.closeNow"), v: d.price },
     ...favorable.map((z, i) => ({
       name:
-        (p.side === "Short"
-          ? t("Support ", "حمایت ")
-          : t("Resistance ", "مقاومت ")) +
+        (p.side === "Short" ? t("tools.support") : t("tools.resistance")) +
         (i + 1),
       v: z.value,
     })),
     {
-      name: t("Break even before costs", "سربه‌سر پیش از هزینه‌ها"),
+      name: t("tools.breakEvenBeforeCosts"),
       v: p.entry,
     },
-    { name: t("Opposite trigger", "سطح فعال‌سازی جهت مخالف"), v: r.trigger },
+    { name: t("tools.oppositeTrigger"), v: r.trigger },
     {
-      name: t("Warning boundary", "آستانهٔ هشدار"),
+      name: t("tools.warningBoundary"),
       v: p.liquidation / (1 - (sign(p.side) * d.settings.warning) / 100),
     },
   ];
@@ -308,61 +227,43 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
       <article className="wide">
         <section>
           <h3>
-            {sideText(p.side)} · {p.size} {t("ETH at", "اتریوم با ورود")}{" "}
-            {fmt(p.entry)} · {p.leverage}×
+            {sideText(p.side)} · {p.size} {t("tools.ethAt")} {fmt(p.entry)} ·{" "}
+            {p.leverage}×
           </h3>
           <b className={current < 0 ? "bad" : "ok"}>
             {fmt(current)} USDT · {fmt((100 * current) / p.margin)}
-            {t("% of margin", "٪ از وجه تضمین")}
+            {t("tools.ofMargin")}
           </b>
         </section>
         <p>
           {gap <= 0
-            ? t(
-                "The entered liquidation level has been reached. Check the exchange before relying on any scenarios.",
-                "قیمت به سطح لیکویید ثبت‌شده رسیده است. ابتدا وضعیت صرافی را بررسی کنید.",
-              )
+            ? t("tools.theEnteredLiquidationLevelHasBeen")
             : (p.side === "Short"
-                ? t(
-                    "A rise hurts your short. A drop reduces losses or adds profit.",
-                    "رشد قیمت به ضرر شورت است. با افت قیمت، زیان کمتر یا سود بیشتر می‌شود.",
-                  )
-                : t(
-                    "A drop hurts your long. A rise reduces losses or adds profit.",
-                    "افت قیمت به ضرر لانگ است. با رشد قیمت، زیان کمتر یا سود بیشتر می‌شود.",
-                  )) +
-              t(
-                " Each 10 USDT move changes gross profit by ",
-                " هر ۱۰ تتر تغییر قیمت، سود و زیان ناخالص را به این میزان تغییر می‌دهد · ",
-              ) +
+                ? t("tools.aRiseHurtsYourShortA")
+                : t("tools.aDropHurtsYourLongA")) +
+              t("tools.each10USDTMoveChangesGross") +
               fmt(p.size * 10) +
-              t(" USDT.", " تتر.")}
+              t("tools.usdt")}
         </p>
         <b className={gap <= d.settings.warning ? "bad" : ""}>
           {fmt(Math.max(0, gap))}
-          {t("% to entered liquidation at", "٪ فاصله تا لیکویید در")}{" "}
-          {fmt(p.liquidation)} {t("· Margin", "· وجه تضمین")} {fmt(p.margin)}{" "}
-          USDT
+          {t("tools.toEnteredLiquidationAt")} {fmt(p.liquidation)}{" "}
+          {t("tools.margin")} {fmt(p.margin)} USDT
         </b>
         {gap > 0 && (
           <>
-            <h3>{t("What if I close?", "اگر موقعیتم را ببندم چه می‌شود؟")}</h3>
-            <p>
-              {t(
-                "These are comparison prices. Previous turning points can fail. The opposite trigger alone cannot confirm a reversal.",
-                "این قیمت‌ها برای مقایسه هستند. ممکن است حمایت یا مقاومت شکسته شود. رسیدن به سطح فعال‌سازی جهت مخالف به‌تنهایی برگشت روند را تأیید نمی‌کند.",
-              )}
-            </p>
+            <h3>{t("tools.whatIfIClose")}</h3>
+            <p>{t("tools.theseAreComparisonPricesPreviousTurning")}</p>
             <div className="scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>{t("Reference", "مبنای مقایسه")}</th>
-                    <th>{t("Exit price", "قیمت خروج")}</th>
-                    <th>{t("Profit / loss", "سود و زیان")}</th>
-                    <th>{t("Change vs now", "تفاوت با اکنون")}</th>
-                    <th>{t("Margin left", "ماندهٔ وجه تضمین")}</th>
-                    <th>{t("To liquidation", "فاصله تا لیکویید")}</th>
+                    <th>{t("tools.reference")}</th>
+                    <th>{t("tools.exitPrice")}</th>
+                    <th>{t("tools.profitLoss")}</th>
+                    <th>{t("tools.changeVsNow")}</th>
+                    <th>{t("tools.marginLeft")}</th>
+                    <th>{t("tools.toLiquidation")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -390,52 +291,31 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
                 </tbody>
               </table>
             </div>
-            <p>
-              {t(
-                "USDT estimates for the full position before fees, borrowing costs and slippage. Liquidation distance uses the manually entered price. Actual account values can differ.",
-                "برآوردها برای کل موقعیت و به تتر هستند. کارمزد، هزینهٔ تمدید و لغزش قیمت لحاظ نشده است. فاصله تا لیکویید بر اساس قیمت واردشده محاسبه می‌شود و ممکن است با صرافی فرق داشته باشد.",
-              )}
-            </p>
+            <p>{t("tools.usdtEstimatesForTheFullPosition")}</p>
           </>
         )}
       </article>
       {gap > 0 && (
         <article className="wide">
           <h3>
-            {t("Separate decision · Switch to", "تغییر جهت به")}{" "}
-            {sideText(side)}
-            {t("?", "؟")}
+            {t("tools.separateDecisionSwitchTo")} {sideText(side)}
+            {t("tools.questionMark")}
           </h3>
           <p>
             {stageText(d.states[side].stage)} ·{" "}
             {description(side, d.states[side].stage, d.settings, lang)}{" "}
-            {t("Closing now would realize", "نتیجهٔ بستن موقعیت در این لحظه")}{" "}
-            {fmt(current)}{" "}
-            {t(
-              "USDT before costs. Staying flat leaves no further ETH exposure.",
-              "تتر پیش از هزینه‌هاست. اگر موقعیت جدیدی باز نکنید، تغییرات بعدی اتریوم روی این معامله اثری ندارد.",
-            )}
+            {t("tools.closingNowWouldRealize")} {fmt(current)}{" "}
+            {t("tools.usdtBeforeCostsStayingFlatLeaves")}
           </p>
           <p>
-            {t("Simulate a new", "شبیه‌سازی موقعیت جدید")} {sideText(side)}{" "}
-            {t(
-              "at the current price. Enter the new margin, a future price and optionally the new liquidation price.",
-              "در قیمت فعلی. وجه تضمین جدید و یک قیمت احتمالی برای آینده را وارد کنید. اگر صرافی قیمت لیکویید جدید را نشان می‌دهد، آن را هم وارد کنید.",
-            )}
+            {t("tools.simulateANew")} {sideText(side)}{" "}
+            {t("tools.atTheCurrentPriceEnterThe")}
           </p>
           <div className="form">
             {[
-              [
-                t("New margin · USDT", "وجه تضمین جدید · تتر"),
-                budget,
-                setBudget,
-              ],
-              [t("Future price", "قیمت فرضی آینده"), target, setTarget],
-              [
-                t("New liquidation · optional", "قیمت لیکویید جدید · اختیاری"),
-                liq,
-                setLiq,
-              ],
+              [t("tools.newMarginUSDT"), budget, setBudget],
+              [t("tools.futurePrice"), target, setTarget],
+              [t("tools.newLiquidationOptional"), liq, setLiq],
             ].map(([label, v, fn]) => (
               <label key={String(label)}>
                 {String(label)}
@@ -450,7 +330,7 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
               </label>
             ))}
             <label>
-              {t("Leverage ×", "ضریب ×")}
+              {t("tools.leverage")}
               <select value={lev} onChange={(e) => setLev(+e.target.value)}>
                 {[1, 2, 3, 4, 5, 6, 8, 10].map((v) => (
                   <option key={v}>{v}</option>
@@ -461,44 +341,25 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
           {valid && (
             <div className="stage">
               {validLiq && sign(side) * (exit - limit) <= 0 ? (
-                t(
-                  "This path reaches the new liquidation level first.",
-                  "قیمت ابتدا به سطح لیکویید جدید می‌رسد.",
-                )
+                t("tools.thisPathReachesTheNewLiquidation")
               ) : (
                 <>
-                  {t("New gross P/L", "سود و زیان ناخالص جدید")} {fmt(delta)}{" "}
-                  {t("USDT · Combined", "تتر · مجموع دو معامله")}{" "}
-                  {fmt(current + delta)}{" "}
-                  {t(
-                    "USDT · A 1% adverse move costs",
-                    "تتر · زیان با حرکت یک درصدی خلاف جهت",
-                  )}{" "}
+                  {t("tools.newGrossPL")} {fmt(delta)} {t("tools.usdtCombined")}{" "}
+                  {fmt(current + delta)} {t("tools.usdtA1AdverseMoveCosts")}{" "}
                   {fmt(amount * lev * 0.01)} USDT.
                 </>
               )}
               <br />
               {validLiq
                 ? fmt(Math.abs(limit / d.price - 1) * 100) +
-                  t("% to new liquidation.", "٪ تا لیکویید جدید فاصله دارید.")
-                : t(
-                    "New liquidation risk unknown. Supply a valid price on the adverse side.",
-                    "ریسک لیکویید موقعیت جدید نامشخص است. قیمت معتبر در جهت زیان وارد کنید.",
-                  )}
+                  t("tools.toNewLiquidation")
+                : t("tools.newLiquidationRiskUnknownSupplyA")}
               {amount > p.margin + current
-                ? t(
-                    " This exceeds the estimated remaining margin.",
-                    " این مبلغ از ماندهٔ تخمینی وجه تضمین بیشتر است.",
-                  )
+                ? t("tools.thisExceedsTheEstimatedRemainingMargin")
                 : ""}
             </div>
           )}
-          <p>
-            {t(
-              "Hypothetical leverage only. Your exchange may offer different limits. A trade could be liquidated before reaching the selected price.",
-              "ضریب فرضی است و سقف مجاز صرافی ممکن است متفاوت باشد. احتمال دارد موقعیت پیش از رسیدن به قیمت انتخابی لیکویید شود.",
-            )}
-          </p>
+          <p>{t("tools.hypotheticalLeverageOnlyYourExchangeMay")}</p>
         </article>
       )}
     </>
@@ -511,13 +372,8 @@ export function Backtest() {
     [busy, wait] = useState(false);
   return (
     <article>
-      <h3>{t("Historical test", "بک‌تست استراتژی")}</h3>
-      <p>
-        {t(
-          "Replay your saved rules on closed candles. Enter at the next 15-minute open after confirmation and exit after a fixed time. One trade at a time, using 1× exposure. Costs apply on both entry and exit.",
-          "قوانین ذخیره‌شده روی کندل‌های بسته‌شده اجرا می‌شوند. ورود در قیمت باز شدن کندل ۱۵ دقیقه‌ای بعد از تأیید و خروج پس از زمان تعیین‌شده انجام می‌شود. در هر لحظه یک معامله با ضریب یک شبیه‌سازی می‌شود و هزینهٔ ورود و خروج محاسبه می‌شود.",
-        )}
-      </p>
+      <h3>{t("tools.historicalTest")}</h3>
+      <p>{t("tools.replayYourSavedRulesOnClosed")}</p>
       <form
         onChange={() => set(undefined)}
         onSubmit={async (e) => {
@@ -544,14 +400,14 @@ export function Backtest() {
       >
         <fieldset disabled={busy} className="form">
           <label>
-            {t("Direction", "جهت معامله")}
+            {t("tools.direction")}
             <select name="side">
-              <option value="Long">{t("Long", "لانگ")}</option>
-              <option value="Short">{t("Short", "شورت")}</option>
+              <option value="Long">{t("tools.long")}</option>
+              <option value="Short">{t("tools.short")}</option>
             </select>
           </label>
           <label>
-            {t("Days requested", "تعداد روزهای درخواستی")}
+            {t("tools.daysRequested")}
             <select name="days">
               <option>3</option>
               <option>7</option>
@@ -559,24 +415,16 @@ export function Backtest() {
             </select>
           </label>
           <label>
-            {t("Hours held", "مدت نگهداری به ساعت")}
+            {t("tools.hoursHeld")}
             <select name="hold" defaultValue="4">
               {[1, 4, 8, 12, 24].map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>
           </label>
-          {field(
-            "cost",
-            t("Fees + slippage per side %", "درصد کارمزد و لغزش هر سمت"),
-            0.2,
-            0,
-            5,
-          )}
+          {field("cost", t("tools.feesSlippagePerSide"), 0.2, 0, 5)}
           <button className="primary">
-            {busy
-              ? t("Replaying…", "در حال اجرای آزمون…")
-              : t("Run test", "اجرای بک‌تست")}
+            {busy ? t("tools.replaying") : t("tools.runTest")}
           </button>
         </fieldset>
       </form>
@@ -584,46 +432,33 @@ export function Backtest() {
       {result && (
         <>
           <h3>
-            {sideText(result.side)} · {result.count}{" "}
-            {t("confirmations ·", "تأیید ·")} {result.trades.length}{" "}
-            {t("completed trades", "معاملهٔ بسته‌شده")}
+            {sideText(result.side)} · {result.count} {t("tools.confirmations")}{" "}
+            {result.trades.length} {t("tools.completedTrades")}
           </h3>
           <p>
-            {t("Actual coverage", "بازهٔ واقعی")} {stamp(result.start)} –{" "}
-            {stamp(result.end)} {t("Tehran ·", "تهران ·")}{" "}
+            {t("tools.actualCoverage")} {stamp(result.start)} –{" "}
+            {stamp(result.end)} {t("tools.tehran")}{" "}
             {((result.end - result.start) / 86400).toFixed(2)}{" "}
-            {t(
-              "days. Exchange history may be shorter than requested. Overlapping and unfinished trades are excluded.",
-              "روز. ممکن است داده‌های صرافی محدودتر از بازهٔ درخواستی باشد. معاملات هم‌پوشان و ناتمام حذف شده‌اند.",
-            )}
+            {t("tools.daysExchangeHistoryMayBeShorter")}
           </p>
           {result.winRate === null ? (
-            <p>
-              {t(
-                "No completed trades. There is no performance estimate.",
-                "معامله‌ای بسته نشده است. امکان برآورد عملکرد وجود ندارد.",
-              )}
-            </p>
+            <p>{t("tools.noCompletedTradesThereIsNo")}</p>
           ) : (
             <>
               <div className="stage">
-                {t("Profitable trades", "نرخ برد")} {fmt(result.winRate)}
-                {t("% · Compounded return", "٪ · بازده مرکب")}{" "}
-                {fmt(result.total)}
-                {t(
-                  "% · Largest decline between closed trades",
-                  "٪ · بیشترین افت سرمایه بین معاملات بسته‌شده",
-                )}{" "}
+                {t("tools.profitableTrades")} {fmt(result.winRate)}
+                {t("tools.compoundedReturn")} {fmt(result.total)}
+                {t("tools.largestDeclineBetweenClosedTrades")}{" "}
                 {fmt(result.drawdown)}%
               </div>
               <div className="scroll">
                 <table>
                   <thead>
                     <tr>
-                      <th>{t("Opened", "زمان ورود")}</th>
-                      <th>{t("Entry", "ورود")}</th>
-                      <th>{t("Exit", "خروج")}</th>
-                      <th>{t("Return after costs", "بازده خالص")}</th>
+                      <th>{t("tools.opened")}</th>
+                      <th>{t("tools.entry")}</th>
+                      <th>{t("tools.exit")}</th>
+                      <th>{t("tools.returnAfterCosts")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -642,12 +477,7 @@ export function Backtest() {
           )}
         </>
       )}
-      <p>
-        {t(
-          "Small samples can mislead. Fixed levels chosen today introduce hindsight bias. This test excludes financing, liquidation and price moves within a trade. Past outcomes do not predict your next trade.",
-          "نمونهٔ کوچک می‌تواند گمراه‌کننده باشد. انتخاب سطوح امروز برای گذشته باعث سوگیری می‌شود. هزینهٔ تأمین مالی، لیکویید شدن و نوسان درون معامله محاسبه نمی‌شوند. عملکرد گذشته تضمین معاملهٔ بعدی نیست.",
-        )}
-      </p>
+      <p>{t("tools.smallSamplesCanMisleadFixedLevels")}</p>
     </article>
   );
 }

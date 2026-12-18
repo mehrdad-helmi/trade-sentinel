@@ -1,3 +1,4 @@
+import { i18n } from "./i18n.ts";
 import type { accounts } from "./accounts.ts";
 export function telegramBot(
   token: string | undefined,
@@ -68,12 +69,7 @@ export function telegramBot(
         const uid = users.bind(u.message);
         if (uid) {
           refresh(uid);
-          void send(
-            uid,
-            users.profile(uid).language === "fa"
-              ? "اتصال به ترید سنتینل برقرار شد."
-              : "Trade Sentinel connected.",
-          );
+          void send(uid, i18n(users.profile(uid).language).t("bot.connected"));
         }
       }
     } catch {

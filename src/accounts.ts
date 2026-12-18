@@ -1,7 +1,8 @@
 import { randomBytes, createHash, timingSafeEqual, scrypt } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-export type Language = "en" | "fa";
+import { isLanguage, type Language } from "./i18n.ts";
+export type { Language } from "./i18n.ts";
 export type Profile = {
   id: number;
   name: string;
@@ -26,6 +27,7 @@ const derive = (password: string, salt: string) =>
 export function accounts(db: DatabaseSync) {
   db.exec(`PRAGMA foreign_keys=ON;
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT, username TEXT UNIQUE, salt TEXT, hash BLOB, language TEXT, chat TEXT UNIQUE, link TEXT UNIQUE, until INTEGER, state TEXT);
+ CREATE TABLE IF NOT EXISTS help_seen(uid INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY, uid INTEGER REFERENCES users(id), expires INTEGER);`);
   const session = db.prepare(
     "SELECT uid FROM sessions WHERE key=? AND expires>?",
@@ -35,7 +37,11 @@ export function accounts(db: DatabaseSync) {
     "SELECT id,name,username,language FROM users WHERE id=?",
   );
   const chat = db.prepare("SELECT chat FROM users WHERE id=?");
+  const seen = db.prepare("SELECT 1 FROM help_seen WHERE uid=?");
+  const mark = db.prepare("INSERT OR IGNORE INTO help_seen(uid) VALUES(?)");
   return {
+    needsHelp: (uid: number) => !seen.get(uid),
+    dismissHelp: (uid: number) => mark.run(uid),
     profile: (id: number) => user.get(id) as Profile,
     chat: (id: number) => chat.get(id)?.chat as string | undefined,
     verify: (key: string) =>
@@ -57,7 +63,7 @@ export function accounts(db: DatabaseSync) {
         /[\u0000-\u001f\u007f]/.test(password) ||
         (signup &&
           (!/^[\p{L}\p{M}\p{N} ._'’\u200c-]{1,64}$/u.test(name) ||
-            !["en", "fa"].includes(language)))
+            !isLanguage(language)))
       )
         return;
       const row = hashes.get(username);

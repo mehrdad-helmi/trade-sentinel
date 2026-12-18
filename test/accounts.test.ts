@@ -122,3 +122,24 @@ it("renders historical alerts in the selected language and scales triggers with 
   expect(localize(n, "fa").title).toBe("لانگ");
   expect(localize(n, "en").title).toBe("Long");
 });
+
+it("remembers a help choice across sessions and keeps it private to the account", async () => {
+  const { users, db } = setup();
+  const a = (await users.authenticate(profile, true))!;
+  const b = (await users.authenticate(
+    { ...profile, username: "second", language: "en" },
+    true,
+  ))!;
+  expect(users.needsHelp(a.uid)).toBe(true);
+  users.dismissHelp(a.uid);
+  users.dismissHelp(a.uid);
+  const restored = accounts(db);
+  const login = (await restored.authenticate(
+    { ...profile, language: "en" },
+    false,
+  ))!;
+  expect(restored.profile(login.uid).language).toBe("fa");
+  expect(restored.needsHelp(login.uid)).toBe(false);
+  expect(restored.needsHelp(b.uid)).toBe(true);
+  db.close();
+});

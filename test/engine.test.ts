@@ -94,3 +94,28 @@ it("blocks stale, gapped and malformed data", () => {
   raw.t[2]++;
   expect(() => parse(raw, 3600, 300 * 3600)).toThrow();
 });
+
+it("needs two recent pivots before checking divergence", () => {
+  const bars = Array.from({ length: 240 }, (_, k) => {
+    const close = 100 + Math.sin(k / 5);
+    return {
+      time: k * 300,
+      open: close,
+      close,
+      high: close + 1,
+      low: close - 1,
+      volume: 10,
+    };
+  });
+  // A single isolated high and low in the final 40 candles.
+  for (const bar of bars.slice(-40)) {
+    bar.high = 102;
+    bar.low = 98;
+  }
+  bars[221].high = 105;
+  bars[226].low = 95;
+  expect(indicators(bars, 300)).toMatchObject({
+    bullish: false,
+    divergence: false,
+  });
+});

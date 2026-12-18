@@ -1,3 +1,4 @@
+import { i18n, isLanguage, type Language } from "./i18n.ts";
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
@@ -34,7 +35,7 @@ import { archive, frames, fetchBars, extend } from "./market.ts";
 
 import { accounts, sessionKey } from "./accounts.ts";
 import { telegramBot } from "./telegram.ts";
-import { localize, stages, direction, description, nearby } from "./locale.ts";
+import { localize, description, nearby } from "./locale.ts";
 const {
   HOST = "127.0.0.1",
   PORT = "3000",
@@ -148,6 +149,7 @@ function snapshot(uid: number) {
     ...work,
     history: work?.history.map((n) => localize(n, profile.language)) ?? [],
     profile,
+    showHelp: users.needsHelp(uid),
     ...bot.info(uid),
   };
 }
@@ -201,11 +203,16 @@ api.post("/api/logout", async (req, res) => {
 });
 api.get("/api/me", async (req) => users.profile(who(req)));
 api.get("/api/status", async (req) => snapshot(who(req)));
+api.post("/api/help-seen", async (req) => {
+  const uid = who(req);
+  users.dismissHelp(uid);
+  push(uid);
+  return { ok: true };
+});
 api.post("/api/language", async (req, res) => {
   const uid = who(req),
     language = (req.body as any)?.language;
-  if (language !== "en" && language !== "fa")
-    return res.code(400).send({ error: "language" });
+  if (!isLanguage(language)) return res.code(400).send({ error: "language" });
   db.prepare("UPDATE users SET language=? WHERE id=?").run(language, uid);
   push(uid);
   return users.profile(uid);
@@ -224,12 +231,7 @@ api.post("/api/test", async (req, res) => {
   if (clock() - (tests.get(uid) ?? 0) < 10)
     return res.code(429).send({ error: "slow" });
   tests.set(uid, clock());
-  return (await bot.send(
-    uid,
-    users.profile(uid).language === "fa"
-      ? "ترید سنتینل · پیام آزمایشی تلگرام"
-      : "Trade Sentinel · Telegram connection test",
-  ))
+  return (await bot.send(uid, i18n(users.profile(uid).language).t("bot.test")))
     ? { ok: true }
     : res.code(502).send({ error: "sendFailed" });
 });
@@ -303,12 +305,7 @@ await app.listen(Number(PORT), HOST);
 void bot.poll();
 for (const uid of ids())
   if (read(uid)?.settings.startup)
-    void bot.send(
-      uid,
-      users.profile(uid).language === "fa"
-        ? "ترید سنتینل راه‌اندازی شد. در انتظار داده‌های جدید اتریوم به تتر."
-        : "Trade Sentinel started · ETH/USDT. Waiting for fresh market data.",
-    );
+    void bot.send(uid, i18n(users.profile(uid).language).t("bot.start"));
 const cache = {} as History;
 async function load(f: Frame, now: number) {
   const last = cache[f]?.at(-1);
@@ -336,7 +333,7 @@ function crossings(
   body: string,
   fa: string,
 ) {
-  const names = changes(work.settings, price, work.price, work.resetRisk, true);
+  const names = changes(work.settings, price, work.price, work.resetRisk, "fa");
   return changes(work.settings, price, work.price, work.resetRisk).map(
     (title, i) => ({
       time,
@@ -415,23 +412,18 @@ function evaluateUser(
     );
     states[side] = result.state;
     for (const e of result.events) {
+      const message = (lang: Language) => {
+        const { t } = i18n(lang);
+        return {
+          title: t(side) + " · " + t(e.stage),
+          body: description(side, e.stage, s, lang) + " " + t(`alert.${side}`),
+        };
+      };
       const n = {
         time: e.time,
         price: e.price,
-        title: side + " · " + e.stage,
-        body:
-          description(side, e.stage, s, "en") +
-          (side === "Long"
-            ? " A sustained rise hurts shorts."
-            : " A sustained fall hurts longs."),
-        fa: {
-          title: direction(side) + " · " + stages[e.stage],
-          body:
-            description(side, e.stage, s, "fa") +
-            (side === "Long"
-              ? " ادامهٔ رشد قیمت به ضرر موقعیت شورت است."
-              : " ادامهٔ افت قیمت به ضرر موقعیت لانگ است."),
-        },
+        ...message("en"),
+        fa: message("fa"),
       };
       notices.push(n);
       if (resume && now - e.time < 120) out.push(n);
@@ -439,25 +431,24 @@ function evaluateUser(
   }
   let lastReport = work.lastReport;
   if (s.summary && now - lastReport >= s.summary * 60) {
+    const report = (lang: Language, body: string) => {
+      const { t } = i18n(lang);
+      return {
+        title: t("alert.summary"),
+        body:
+          body +
+          " " +
+          t("alert.stages", {
+            long: t(states.Long.stage),
+            short: t(states.Short.stage),
+          }),
+      };
+    };
     const n = {
       time: now,
       price,
-      title: "Market summary",
-      body:
-        context +
-        " Long " +
-        states.Long.stage +
-        " · Short " +
-        states.Short.stage,
-      fa: {
-        title: "گزارش بازار",
-        body:
-          fa +
-          " لانگ · " +
-          stages[states.Long.stage] +
-          "، شورت · " +
-          stages[states.Short.stage],
-      },
+      ...report("en", context),
+      fa: report("fa", fa),
     };
     notices.push(n);
     out.push(n);
@@ -501,8 +492,8 @@ async function tick() {
           work,
           price,
           now,
-          "Only price data is available. Trend checks are paused.",
-          "فقط قیمت در دسترس است. بررسی روند متوقف شده است.",
+          i18n("en").t("alert.paused"),
+          i18n("fa").t("alert.paused"),
         );
         save(uid, {
           ...work,

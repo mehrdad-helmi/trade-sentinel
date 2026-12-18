@@ -105,7 +105,7 @@ export function indicators(bars: Bar[], seconds: number) {
     .slice(-2);
   return {
     bullish:
-      i != null && bars[j].low < bars[i].low && rsi[j - 14] > rsi[i - 14],
+      j != null && bars[j].low < bars[i].low && rsi[j - 14] > rsi[i - 14],
     close: last.close,
     rsi: rsi.at(-1)!,
     hist: macd.histogram!,
@@ -127,7 +127,7 @@ export function indicators(bars: Bar[], seconds: number) {
     fib50: (top + bottom) / 2,
     fib618: top - 0.618 * (top - bottom),
     divergence:
-      a != null && bars[b].high > bars[a].high && rsi[b - 14] < rsi[a - 14],
+      b != null && bars[b].high > bars[a].high && rsi[b - 14] < rsi[a - 14],
     relative:
       last.volume / (avg(bars.slice(-21, -1).map((b) => b.volume)) || Infinity),
     body: Math.abs(last.close - last.open) / (last.high - last.low || 1),
