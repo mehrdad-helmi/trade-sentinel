@@ -34,6 +34,10 @@ Set TELEGRAM_TOKEN on the server only. Each person opens **Settings → Connect 
 
 One chat can be linked to one account. To switch, disconnect the current chat in Settings before connecting another. A group chat cannot be linked. If the bot is silent, check that it has no active webhook or competing getUpdates poller. Do not share the token with other users. The server needs outbound HTTPS access to Telegram and Nobitex.
 
+## Production
+
+See the [production guide](PRODUCTION.md) for Arvan CDN, the encrypted Nginx origin, GitHub Actions, backups and recovery. Keep the local poller stopped when production uses the same Telegram bot.
+
 ## Hosting for two people
 
 The default configuration listens on loopback. Keep the same Compose project to reuse the named volume. For remote access, place an HTTPS reverse proxy in front of the service, preserve the public Host header and forward Socket.IO upgrades on /socket.io/. Set PUBLIC_ORIGIN to your exact HTTPS origin without a trailing slash. This enables Secure cookies and restricts accepted hosts and browser origins. Keep port 3000 private. No proxy or certificate is installed by this project.

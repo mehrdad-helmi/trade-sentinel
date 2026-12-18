@@ -14,7 +14,7 @@ services:
       - monitor:/app/data
     read_only: true
     cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
+    security_opt: [no-new-privileges=true]
     mem_limit: 768m
     pids_limit: 128
     restart: unless-stopped

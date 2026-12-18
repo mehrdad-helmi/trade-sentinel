@@ -48,16 +48,23 @@ else
 	echo 'Invalid release request' >&2
 	exit 2
 fi
-if [[ -f release.env ]]; then
-	bash backup.sh
-	cp release.env fallback.env
-fi
+if [[ -f release.env ]]; then bash backup.sh; fi
 if start candidate.env; then
+	retired=
 	if [[ -f release.env ]] && ! cmp -s release.env candidate.env; then
+		if [[ -f previous.env ]]; then
+			retired=$(sed -n 's/^SENTINEL_IMAGE=//p' previous.env)
+		fi
+		cp release.env fallback.env
 		mv fallback.env previous.env
 	fi
 	mv candidate.env release.env
 	echo "Verified $(grep '^REVISION=' release.env)"
+	# Only retire a superseded Sentinel image. Never prune other workloads.
+	if [[ $retired == "$repo"@sha256:* ]] &&
+		! grep -Fxq "SENTINEL_IMAGE=$retired" release.env previous.env; then
+		docker image rm "$retired" || echo 'Review retained image' >&2
+	fi
 else
 	echo 'Release verification failed' >&2
 	if [[ -f release.env ]]; then

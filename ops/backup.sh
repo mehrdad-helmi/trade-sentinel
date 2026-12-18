@@ -8,9 +8,10 @@ volume=$(docker volume inspect -f '{{.Mountpoint}}' trade-sentinel_monitor)
 db=$volume/monitor.sqlite
 test -s "$db"
 file=backups/monitor-$(date -u +%Y%m%dT%H%M%S%N).sqlite
-trap 'rm -f "$file.tmp"' EXIT
+trap 'rm -f "$file.tmp" "$file.tmp-wal" "$file.tmp-shm"' EXIT
 sqlite3 -readonly -cmd '.timeout 10000' "$db" ".backup '$file.tmp'"
-test "$(sqlite3 -readonly "$file.tmp" 'PRAGMA integrity_check')" = ok
+# Make the standalone snapshot readable without WAL sidecars.
+test "$(sqlite3 "$file.tmp" 'PRAGMA journal_mode=DELETE; PRAGMA integrity_check')" = $'delete\nok'
 mv "$file.tmp" "$file"
 echo "$file"
 find backups -type f -name 'monitor-*.sqlite' -mtime +13 -delete
