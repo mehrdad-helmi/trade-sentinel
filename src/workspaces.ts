@@ -1,3 +1,6 @@
+import { directions, levels } from "./model.ts";
+import { description } from "./locale.ts";
+import { i18n } from "./i18n.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { Notice, Settings, Side } from "./model.ts";
 import type { State } from "./engine.ts";
@@ -13,6 +16,31 @@ export type Workspace = {
   resetRisk?: boolean;
   lastReport: number;
 };
+// Older workspaces stored the event in signal history only. History is newest first.
+function recoverInvalidations(work: Workspace, symbol: string) {
+  for (const side of directions) {
+    const state = work.states[side];
+    if (state.stage !== "Invalidated" || state.invalidation) continue;
+    const { t } = i18n("en", symbol);
+    const title = t(side) + " · " + t("Invalidated");
+    const event = work.history.find(
+      (n) => n.title === title && n.time <= work.asOf && n.price > 0,
+    );
+    if (!event) continue;
+    const { stop, level } = levels(work.settings, side);
+    const sameManual =
+      (!work.settings.mode || work.settings.mode === "Manual") &&
+      event.body.startsWith(
+        description(side, "Invalidated", work.settings, "en", symbol),
+      ) &&
+      (side === "Long" ? event.price < stop : event.price > stop);
+    state.invalidation = {
+      time: event.time,
+      price: event.price,
+      ...(sameManual ? { stop, level } : {}),
+    };
+  }
+}
 export function catalog(stats: Record<string, { isClosed?: boolean }>) {
   const result = new Map<string, boolean>();
   for (const [key, value] of Object.entries(stats)) {
@@ -139,6 +167,7 @@ export function workspaces(db: DatabaseSync) {
         .all(uid, symbol)
         .map((row) => Number(row.price));
       state.history = JSON.parse(String(row.history ?? "[]"));
+      if (history) recoverInvalidations(state, symbol);
       return state;
     },
     save(

@@ -127,3 +127,59 @@ it("needs two recent pivots before checking divergence", () => {
     divergence: false,
   });
 });
+
+it("retains the invalidating hourly close after recovery until a new qualified breakout", () => {
+  const end = 301 * 3600;
+  const h = {
+    "1h": [
+      ...series,
+      bar(end - 3600, 1460, 1459),
+      bar(end, 1473.95, 1472),
+      { ...bar(end + 3600, 1490, 1473, 50), open: 1474 },
+    ],
+    "15m": [],
+  } as unknown as History;
+  const initial: State = { stage: "Breakout", started: end - 3600 };
+  const run = (time: number) => replay(h, time, 1473.36, initial, end - 3600);
+  expect(run(end - 1).state).toEqual(initial);
+  const hit = run(end);
+  expect(hit.state.invalidation).toMatchObject({
+    time: end,
+    price: 1460,
+    level: 1473.36,
+  });
+  expect(hit.state.invalidation?.stop).toBeCloseTo(1463.54, 2);
+  expect(run(end + 3600).state).toEqual(hit.state);
+  expect(run(end + 7200).state).toEqual({
+    stage: "Breakout",
+    started: end + 7200,
+  });
+});
+it("stores positive short prices and the actual locked adaptive threshold", () => {
+  const end = 301 * 3600;
+  const h = {
+    "1h": [...series, bar(end - 3600, 1520, 1519), bar(end, 1502, 1501)],
+    "15m": [],
+  } as unknown as History;
+  const locked = {
+    ...defaults(1600),
+    mode: "Adaptive" as const,
+    support: 1500,
+    band: 5,
+  };
+  const result = replay(
+    h,
+    end + 3600,
+    1600,
+    { stage: "Retest", started: end - 3600, locked },
+    end - 3600,
+    "Short",
+    locked,
+  );
+  expect(result.state.invalidation).toEqual({
+    time: end,
+    price: 1520,
+    stop: 1510,
+    level: 1500,
+  });
+});

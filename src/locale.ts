@@ -7,10 +7,10 @@ import {
   type Side,
   type Zones,
 } from "./model.ts";
-import type { Frame, Metrics, Stage } from "./engine.ts";
+import type { Frame, Metrics, Stage, State } from "./engine.ts";
 export function description(
   side: Side,
-  stage: Stage,
+  stage: Stage | State,
   s: Options,
   lang: Language,
   symbol = initialPair,
@@ -18,7 +18,31 @@ export function description(
   const r = levels(s, side),
     up = side === "Long",
     { t } = i18n(lang, symbol);
-  return t(`desc.${stage}`, {
+  if (typeof stage !== "string" && stage.stage === "Invalidated") {
+    const event = stage.invalidation;
+    if (!event) return t("setup.missing");
+    const time = new Date(event.time * 1000).toLocaleString(i18n(lang).locale, {
+      timeZone: "Asia/Tehran",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    const price = (n: number) => "\u2066" + decimal(n) + "\u2069";
+    return t(
+      event.stop === undefined ? "setup.historical" : "setup.invalidated",
+      {
+        time,
+        price: price(event.price),
+        reverse: t(up ? "below" : "above"),
+        stop: event.stop === undefined ? "" : price(event.stop),
+      },
+    );
+  }
+  const name = typeof stage === "string" ? stage : stage.stage;
+  return t(`desc.${name}`, {
     dir: t(up ? "above" : "below"),
     reverse: t(up ? "below" : "above"),
     pattern: t(up ? "pattern.up" : "pattern.down"),

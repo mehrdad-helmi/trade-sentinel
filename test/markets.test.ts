@@ -133,3 +133,33 @@ it("shares indicator work without mixing markets with identical timestamps", asy
     await cpu.stop();
   }
 });
+it("recovers older invalidations from the correct side without guessing missing data", () => {
+  const db = new DatabaseSync(":memory:");
+  accounts(db);
+  db.exec("INSERT INTO users(id) VALUES(1)");
+  const store = workspaces(db);
+  const work: Workspace = {
+    settings: defaults(1500),
+    states: { Long: { stage: "Invalidated" }, Short: { stage: "Invalidated" } },
+    history: [
+      {
+        time: 7200,
+        price: 1485,
+        title: "Long · Invalidated",
+        body: "The hourly close moved below 1490.00. The prior setup no longer applies.",
+      },
+    ],
+    asOf: 10800,
+    lastReport: 1,
+  };
+  store.save(1, "ETHUSDT", work);
+  const states = store.read(1, "ETHUSDT")!.states;
+  expect(states.Long.invalidation).toEqual({
+    time: 7200,
+    price: 1485,
+    stop: 1490,
+    level: 1500,
+  });
+  expect(states.Short.invalidation).toBeUndefined();
+  db.close();
+});

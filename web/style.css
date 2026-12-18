@@ -881,3 +881,25 @@ main > article + article {
     flex: 1;
   }
 }
+.setup-reference {
+  display: grid;
+  gap: 3px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+}
+.setup-reference bdi {
+  font-weight: 650;
+}
+.setup-event {
+  font-weight: 550;
+}
+.setup-rearm {
+  margin-top: 8px;
+  color: var(--muted);
+}
+.latest-hour {
+  margin-block: 5px 10px;
+  display: block;
+}

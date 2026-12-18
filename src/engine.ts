@@ -143,6 +143,7 @@ export type State = {
   stage: Stage;
   started?: number;
   locked?: Options;
+  invalidation?: { time: number; price: number; stop?: number; level?: number };
   floor?: number;
   peak?: number;
   base?: number;
@@ -300,6 +301,15 @@ export function replay(
         next.stage === "Confirmed")
     )
       next.locked = state.locked;
+    // Record the original (unmirrored) candle once, even when later prices recover.
+    if (next.stage === "Invalidated" && state.stage !== "Invalidated") {
+      next.invalidation = {
+        time,
+        price: c.close,
+        stop: limits.stop,
+        level: limits.level,
+      };
+    }
     if (next.stage !== state.stage)
       events.push({
         stage: next.stage,

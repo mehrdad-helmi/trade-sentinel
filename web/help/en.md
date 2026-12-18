@@ -147,7 +147,13 @@ In **Market → Strategy**, enter resistance above support and save. New account
 
 ### When the idea stops applying
 
-**Invalidated** means an hourly close crossed about 0.67% past the level the other way. **Expired** means the pending setup ran out of time. Change Hours to confirm in Settings. The default is 12 hours. A confirmation can stay visible long after it happened. Check its time and the latest bars. Green ticks show individual conditions, and the sequence still matters.
+The setup card shows the strategy mode, current resistance for longs or support for shorts, and the breakout trigger. Manual levels stay fixed. Adaptive levels can change as new candles close.
+
+**Invalidated** records the hourly candle that ended the previous setup. Its timestamp is the candle’s closing time in Tehran. Compare its closing price with the invalidation threshold shown for that event. A long ends below that threshold and a short ends above it. In Manual mode the threshold is about 0.67% beyond the reference level. Older records may lack event details.
+
+The checks below show the latest completed candles. A price recovery alone leaves the prior setup invalidated. A new qualifying hourly breakout must cross the trigger with the required direction, body, volume and any enabled filters.
+
+**Expired** means the pending setup ran out of time. Change the 12-hour default under Market → Strategy. A confirmation can stay visible long after it happened. Check its time and the latest bars.
 
 ## Track a position and compare exits
 

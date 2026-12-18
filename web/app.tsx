@@ -174,8 +174,8 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
     bull = h.close > last.open;
   const checks: [string, string, boolean][] = [
     [
-      t("app.hourlyClose"),
-      fmt(h.close) + (up ? " > " : " < ") + fmt(r.trigger),
+      t("setup.closeTrigger"),
+      fmt(h.close) + " / " + fmt(r.trigger),
       k * (h.close - r.trigger) > 0,
     ],
     [
@@ -230,7 +230,37 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
           {sideText(side)} · {up ? t("app.priceRISE") : t("app.priceFALL")}
         </label>
         <h2>{stageText(state.stage)}</h2>
-        {description(side, state.stage, s, lang, d.symbol)}
+        <div className="setup-reference">
+          <span>
+            {t("mode")} · <b>{t(s.mode ?? "Manual")}</b>
+          </span>
+          <span>
+            {t(up ? "setup.resistance" : "setup.support")} ·{" "}
+            <bdi dir="ltr">
+              {fmt(r.level)} {pair(d.symbol).quote}
+            </bdi>
+          </span>
+        </div>
+        <div className="setup-event">
+          {description(side, state, s, lang, d.symbol)}
+        </div>
+        {state.stage === "Invalidated" && (
+          <>
+            {state.invalidation?.level !== undefined &&
+              state.invalidation.level !== r.level && (
+                <div>
+                  {t("setup.previous")} ·{" "}
+                  <bdi dir="ltr">{fmt(state.invalidation.level)}</bdi>
+                </div>
+              )}
+            <div className="setup-rearm">
+              {t("setup.rearm", {
+                dir: t(up ? "above" : "below"),
+                trigger: fmt(r.trigger),
+              })}
+            </div>
+          </>
+        )}
         {state.started && (
           <div>
             {t("app.expires")}
@@ -239,6 +269,9 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
         )}
       </div>
       <label>{t("app.latestCLOSEDBARS")}</label>
+      <small className="latest-hour">
+        {t("setup.latest")} · {stamp(last.time + 3600)} · {t("app.tehran")}
+      </small>
       {checks.map(([name, value, ok]) => (
         <section className="row" key={name}>
           {ok ? (
@@ -357,7 +390,7 @@ function Market({
               &nbsp;{" "}
               {description(
                 dir,
-                d.states[dir].stage,
+                d.states[dir],
                 effective(d.settings, d.states[dir], d.bars["1h"]),
                 lang,
                 d.symbol,
@@ -498,7 +531,7 @@ function Market({
                 <br />
                 {description(
                   x,
-                  d.states[x].stage,
+                  d.states[x],
                   effective(d.settings, d.states[x], d.bars["1h"]),
                   lang,
                   d.symbol,

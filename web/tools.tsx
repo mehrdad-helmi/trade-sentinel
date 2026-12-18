@@ -337,7 +337,7 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
             {stageText(d.states[side].stage)} ·{" "}
             {description(
               side,
-              d.states[side].stage,
+              d.states[side],
               effective(d.settings, d.states[side], d.bars["1h"]),
               lang,
               d.symbol,

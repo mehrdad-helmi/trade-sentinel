@@ -1,4 +1,18 @@
 export default {
+  "setup.resistance": "Current resistance",
+  "setup.support": "Current support",
+  "setup.latest": "Last 1h close",
+  "setup.closeTrigger": "1h close / trigger",
+  "setup.previous": "Reference at invalidation",
+  "setup.missing":
+    "The original hourly close is no longer available in signal history.",
+  "setup.historical":
+    "On {time} Tehran time, the 1h candle closed at {price} {quote}. The historical threshold is unavailable.",
+  "setup.invalidated":
+    "On {time} Tehran time, the 1h candle closed at {price} {quote}, {reverse} the invalidation level of {stop}.",
+  "setup.rearm":
+    "A recovery alone does not reset this setup. A new qualifying hourly breakout {dir} {trigger} is required.",
+
   "page.Dashboard": "Dashboard",
   "page.Notifications": "Inbox",
   "page.Strategy": "Strategy",

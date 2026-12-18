@@ -1,5 +1,18 @@
 import type en from "./en.ts";
 export default {
+  "setup.resistance": "مقاومت فعلی",
+  "setup.support": "حمایت فعلی",
+  "setup.latest": "آخرین کندل ساعتی",
+  "setup.closeTrigger": "قیمت بسته‌شدن / آستانهٔ شکست",
+  "setup.previous": "سطح مرجع هنگام ابطال",
+  "setup.missing": "جزئیات کندل ابطال در سابقهٔ سیگنال‌ها موجود نیست.",
+  "setup.historical":
+    "در {time} به وقت تهران، کندل یک‌ساعته در قیمت {price} {quote} بسته شد. آستانهٔ ابطال آن زمان در دسترس نیست.",
+  "setup.invalidated":
+    "در {time} به وقت تهران، کندل یک‌ساعته در قیمت {price} {quote}، {reverse} آستانهٔ ابطال {stop} بسته شد.",
+  "setup.rearm":
+    "بازگشت قیمت به‌تنهایی کافی نیست. برای آغاز الگوی جدید، کندل ساعتی باید {dir} {trigger} بسته شود و شرایط شکست را داشته باشد.",
+
   "page.Dashboard": "داشبورد",
   "page.Notifications": "پیام‌ها",
   "page.Strategy": "استراتژی",
