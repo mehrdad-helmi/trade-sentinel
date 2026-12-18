@@ -5,6 +5,9 @@ export function telegramBot(
   refresh: (uid: number) => void,
 ) {
   const status = new Map<number, string>();
+  const controller = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  let failed = false;
   let offset = 0,
     username = "",
     polling = false;
@@ -16,7 +19,10 @@ export function telegramBot(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(method === "getUpdates" ? 30000 : 8000),
+        signal: AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(method === "getUpdates" ? 30000 : 8000),
+        ]),
       },
     );
     const json = await response.json();
@@ -54,7 +60,9 @@ export function telegramBot(
         timeout: 20,
         allowed_updates: ["message"],
       });
+      if (!polling) console.info("Telegram polling connected.");
       polling = true;
+      failed = false;
       for (const u of updates) {
         offset = u.update_id + 1;
         const uid = users.bind(u.message);
@@ -69,15 +77,23 @@ export function telegramBot(
         }
       }
     } catch {
+      if (controller.signal.aborted) return;
       polling = false;
-      console.warn(
-        "Telegram polling failed. Check bot access, webhook and other pollers.",
-      );
+      if (!failed)
+        console.warn(
+          "Telegram polling failed. Check bot access, webhook and other pollers.",
+        );
+      failed = true;
     }
-    setTimeout(poll, polling ? 500 : 10000);
+    if (!controller.signal.aborted)
+      timer = setTimeout(poll, polling ? 500 : 10000);
   }
   return {
     poll,
+    stop() {
+      clearTimeout(timer);
+      controller.abort();
+    },
     send,
     unlink(uid: number) {
       users.disconnect(uid);

@@ -1,0 +1,31 @@
+name: trade-sentinel
+services:
+  sentinel:
+    image: ${SENTINEL_IMAGE:?Set a release digest}
+    user: "1000:1000"
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file: .env.production
+    environment:
+      NODE_ENV: production
+      TRUST_PROXY: "true"
+      UV_THREADPOOL_SIZE: "2"
+    volumes:
+      - monitor:/app/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 768m
+    pids_limit: 128
+    restart: unless-stopped
+    stop_grace_period: 35s
+    healthcheck:
+      test: ["CMD", "node", "src/healthcheck.ts"]
+      interval: 20s
+      start_period: 10s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  monitor:
+    name: trade-sentinel_monitor

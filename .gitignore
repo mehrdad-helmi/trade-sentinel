@@ -4,4 +4,11 @@ data
 .env
 .env.*
 !.env.example
+!.env.production.example
+*.sqlite*
+*.db
+backups/
+*.pem
+*.key
+release.env*
 *.log

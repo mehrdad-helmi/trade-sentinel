@@ -44,6 +44,15 @@ it("accepts a simple password, normalizes usernames, and revokes just the device
   expect(users.verify(sessionKey("sentinel=" + b.token))).toBeUndefined();
   db.close();
 });
+it("rolls back signup if session creation fails", async () => {
+  const { users, db } = setup();
+  db.exec(
+    "CREATE TRIGGER broken BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT, 'no session'); END",
+  );
+  await expect(users.authenticate(profile, true)).rejects.toThrow("no session");
+  expect(db.prepare("SELECT id FROM users").get()).toBeUndefined();
+  db.close();
+});
 it("rejects invalid names, empty passwords and oversized fields", async () => {
   const { users, db } = setup();
   for (const invalid of [

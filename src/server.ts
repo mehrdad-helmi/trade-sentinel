@@ -50,6 +50,9 @@ if (
 const clock = () => Math.floor(Date.now() / 1000);
 mkdirSync("data", { recursive: true });
 const db = new DatabaseSync("data/monitor.sqlite");
+db.exec(
+  "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL",
+);
 const users = accounts(db);
 const journal = archive(db);
 type Workspace = {
@@ -81,7 +84,12 @@ function save(uid: number, next: Workspace) {
 }
 class MonitorModule {}
 Module({})(MonitorModule);
-const adapter = new FastifyAdapter();
+const adapter = new FastifyAdapter({
+  bodyLimit: 16 * 1024,
+  // The loopback-only production port receives one sanitized hop from nginx.
+  trustProxy:
+    process.env.TRUST_PROXY === "true" ? (_address, hop) => hop === 0 : false,
+});
 const app = await NestFactory.create<NestFastifyApplication>(
   MonitorModule,
   adapter,
@@ -108,7 +116,7 @@ api.addHook("onRequest", async (req, res) => {
     (req.method === "POST" && req.headers["x-sentinel"] !== "local")
   )
     return res.code(403).send({ error: "origin" });
-  const path = req.url.split("?")[0];
+  const path = req.routeOptions.url ?? req.url.split("?")[0];
   if (!path.startsWith("/api/")) return;
   if (req.method === "POST") {
     const auth = ["/api/login", "/api/signup"].includes(path);
@@ -119,6 +127,11 @@ api.addHook("onRequest", async (req, res) => {
     if (auth) return;
   }
   if (!who(req)) return res.code(401).send({ error: "expired" });
+});
+const checkDb = db.prepare("SELECT 1 FROM users LIMIT 1");
+api.get("/healthz", async () => {
+  checkDb.get();
+  return { ok: true, revision: process.env.REVISION ?? "local" };
 });
 app.useStaticAssets({ root: resolve("dist") });
 const io = new Server(app.getHttpServer(), {
@@ -504,11 +517,31 @@ async function tick() {
       if (result.status === "rejected") throw result.reason;
     update(now);
   } catch (e) {
-    const reason = e instanceof Error ? e.message : "Market data unavailable";
+    const reason =
+      e instanceof Error &&
+      /^(Nobitex HTTP \d{3}|Incomplete history|Invalid candle or gap|Stale history)$/.test(
+        e.message,
+      )
+        ? e.message
+        : "Market data unavailable";
     if (market.status !== "Offline") console.warn(reason);
     market = { ...market, status: "Offline", reason };
   }
   for (const uid of ids()) push(uid);
-  setTimeout(tick, 10000);
+  if (!stopping) timer = setTimeout(tick, 10000);
 }
+let stopping = false;
+let timer: NodeJS.Timeout | undefined;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  clearTimeout(timer);
+  bot.stop();
+  io.engine.close();
+  await app.close();
+  db.close();
+  process.exit(0);
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
 void tick();

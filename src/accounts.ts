@@ -63,27 +63,38 @@ export function accounts(db: DatabaseSync) {
       const row = hashes.get(username);
       const salt = signup || !row ? secret() : String(row.salt);
       const key = await derive(password, salt);
-      let uid: number;
-      if (signup) {
-        const result = db
-          .prepare(
-            "INSERT OR IGNORE INTO users(name,username,salt,hash,language) VALUES(?,?,?,?,?)",
-          )
-          .run(name, username, salt, key, language);
-        if (!result.changes) return;
-        uid = Number(result.lastInsertRowid);
-      } else {
-        if (!row || !timingSafeEqual(row.hash as Uint8Array, key)) return;
-        uid = Number(row.id);
-      }
+      if (!signup && (!row || !timingSafeEqual(row.hash as Uint8Array, key)))
+        return;
       const token = secret();
-      db.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
-      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
-        digest(token),
-        uid,
-        Date.now() + 604800000,
-      );
-      return { uid, token };
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        let uid: number;
+        if (signup) {
+          const result = db
+            .prepare(
+              "INSERT OR IGNORE INTO users(name,username,salt,hash,language) VALUES(?,?,?,?,?)",
+            )
+            .run(name, username, salt, key, language);
+          if (!result.changes) {
+            db.exec("ROLLBACK");
+            return;
+          }
+          uid = Number(result.lastInsertRowid);
+        } else {
+          uid = Number(row!.id);
+        }
+        db.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
+        db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
+          digest(token),
+          uid,
+          Date.now() + 604800000,
+        );
+        db.exec("COMMIT");
+        return { uid, token };
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     },
     issue(id: number) {
       const code = secret();
