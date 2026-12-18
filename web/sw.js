@@ -1,5 +1,5 @@
 // web/build.mjs injects the public file list. Never cache API or socket traffic.
-const prefix = "trade-sentinel-shell-";
+const prefix = "chita-trade-shell-";
 const version = prefix + "__REVISION__";
 const files = new Set(__SHELL__);
 
@@ -40,7 +40,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (
     request.mode === "navigate" &&
-    ["/", "/index.html"].includes(url.pathname)
+    (["/", "/index.html"].includes(url.pathname) ||
+      /^\/market\/[A-Z0-9_]+$/.test(url.pathname))
   ) {
     event.respondWith(
       fetch(request).catch(
@@ -66,7 +67,7 @@ self.addEventListener("notificationclick", (event) => {
     (async () => {
       const windows = await self.clients.matchAll({ type: "window" });
       const app = windows.find(
-        (client) => new URL(client.url).pathname === "/",
+        (client) => new URL(client.url).origin === self.location.origin,
       );
       return app ? app.focus() : self.clients.openWindow("/");
     })(),

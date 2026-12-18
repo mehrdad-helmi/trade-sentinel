@@ -13,7 +13,7 @@ export const secret = () => randomBytes(32).toString("base64url");
 export const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 export const sessionKey = (cookie = "") =>
-  digest(cookie.match(/(?:^|;\s*)sentinel=([\w-]{43})(?:;|$)/)?.[1] ?? "");
+  digest(cookie.match(/(?:^|;\s*)chita=([\w-]{43})(?:;|$)/)?.[1] ?? "");
 const derive = (password: string, salt: string) =>
   new Promise<Buffer>((resolve, reject) =>
     scrypt(

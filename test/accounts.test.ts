@@ -35,13 +35,13 @@ it("accepts a simple password, normalizes usernames, and revokes just the device
     { ...profile, username: "SAMPLE_USER" },
     false,
   ))!;
-  const key = sessionKey("other=1; sentinel=" + a.token);
+  const key = sessionKey("other=1; chita=" + a.token);
   expect(users.verify(key)).toBe(a.uid);
   users.revoke(key);
   expect(users.verify(key)).toBeUndefined();
-  expect(users.verify(sessionKey("sentinel=" + b.token))).toBe(b.uid);
+  expect(users.verify(sessionKey("chita=" + b.token))).toBe(b.uid);
   db.prepare("UPDATE sessions SET expires=0").run();
-  expect(users.verify(sessionKey("sentinel=" + b.token))).toBeUndefined();
+  expect(users.verify(sessionKey("chita=" + b.token))).toBeUndefined();
   db.close();
 });
 it("rolls back signup if session creation fails", async () => {

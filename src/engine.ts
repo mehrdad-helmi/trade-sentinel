@@ -223,6 +223,7 @@ export function replay(
   since = now - 48 * 3600,
   side: Side = "Long",
   opts: Options = defaults(level),
+  metric = (frame: Frame, rows: Bar[]) => indicators(rows, periods[frame]),
 ) {
   const limits = levels(opts, side);
   const r =
@@ -250,7 +251,7 @@ export function replay(
     if (f === "15m" && state.stage !== "Breakout" && state.stage !== "Retest")
       continue;
     // Mirror price and momentum for shorts so pivot and timing rules stay identical.
-    const m = indicators(bars.slice(-360), periods[f]);
+    const m = metric(f, bars.slice(-360));
     const recent = bars.slice(-3);
     const next =
       side === "Long"

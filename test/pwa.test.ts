@@ -25,7 +25,7 @@ it("ships standalone launcher icons with the advertised pixel sizes", () => {
 });
 
 it("only intercepts known public assets and falls back to the shell for offline navigation", async () => {
-  const origin = "https://sentinel.test";
+  const origin = "https://chita.test";
   const match = vi.fn(async () => "cached");
   const fetch = vi.fn(async () => {
     throw Error("offline");
@@ -74,7 +74,7 @@ it("only intercepts known public assets and falls back to the shell for offline 
   expect(match).toHaveBeenLastCalledWith(
     "/index.html",
     expect.objectContaining({
-      cacheName: expect.stringMatching(/^trade-sentinel-shell-/),
+      cacheName: expect.stringMatching(/^chita-trade-shell-/),
     }),
   );
 });

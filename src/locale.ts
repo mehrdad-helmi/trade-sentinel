@@ -1,3 +1,4 @@
+import { decimal, initialPair } from "./pairs.ts";
 import { i18n, type Language } from "./i18n.ts";
 import {
   levels,
@@ -12,18 +13,19 @@ export function description(
   stage: Stage,
   s: Options,
   lang: Language,
+  symbol = initialPair,
 ) {
   const r = levels(s, side),
     up = side === "Long",
-    { t } = i18n(lang);
+    { t } = i18n(lang, symbol);
   return t(`desc.${stage}`, {
     dir: t(up ? "above" : "below"),
     reverse: t(up ? "below" : "above"),
     pattern: t(up ? "pattern.up" : "pattern.down"),
-    trigger: r.trigger.toFixed(2),
-    low: r.low.toFixed(2),
-    high: r.high.toFixed(2),
-    stop: r.stop.toFixed(2),
+    trigger: decimal(r.trigger),
+    low: decimal(r.low),
+    high: decimal(r.high),
+    stop: decimal(r.stop),
   });
 }
 export function summary(m: Record<Frame, Metrics>, lang: Language) {
@@ -56,8 +58,8 @@ export function nearby(m: Record<Frame, Metrics>, z: Zones, lang: Language) {
     summary(m, lang) +
     " " +
     t("nearby", {
-      a: z.below[0]?.value.toFixed(2) ?? t("unknown"),
-      b: z.above[0]?.value.toFixed(2) ?? t("unknown"),
+      a: z.below[0] ? decimal(z.below[0].value) : t("unknown"),
+      b: z.above[0] ? decimal(z.above[0].value) : t("unknown"),
     })
   );
 }

@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/trade-sentinel.iml" filepath="$PROJECT_DIR$/.idea/trade-sentinel.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/chita-trade.iml" filepath="$PROJECT_DIR$/.idea/chita-trade.iml" />
     </modules>
   </component>
 </project>

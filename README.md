@@ -1,11 +1,17 @@
-# Trade Sentinel
+# Chita Trade
 
-A read-only ETH/USDT breakout monitor for Nobitex. The server polls public candles, evaluates long and short setups, and records stage changes locally. No exchange login, order endpoints or trading keys.
+A read-only multi-market breakout monitor for Nobitex. The server streams public quotes and reconciles candle history, evaluates long and short setups, and records stage changes locally. No exchange login, order endpoints or trading keys.
+
+## Choose a market
+
+Open the pair in the header, search for a symbol and select a USDT or IRT market. Bookmark a route such as `/market/BTCUSDT`. IRT denotes tomans. Each user has separate settings, position, alerts, history and backtest inputs for each pair. The last five other pairs are remembered on this device. Existing account data and candles migrate to ETH/USDT on first start. Sign in again after the rebrand.
+
+ETH/USDT stays monitored by default. Opening another pair loads its history. Saving settings keeps that pair monitored after you leave. The server refreshes the active market list every five minutes. Indicators require enough continuous history for all five timeframes.
 
 ## Start here
 
-1. **Overview** explains the current move. Open **Settings**, check **Monitor an open position**, and copy direction, entry, full ETH size, margin, leverage and liquidation price from the exchange. Save. Refresh these manually after any change. Never enter exchange credentials.
-2. **What if I close?** compares closing immediately, waiting for recent turning points, the entry price, the opposite setup threshold and your warning boundary. The table uses full ETH size × price change, reversing the sign for shorts. Leverage is already reflected in size. Costs and slippage reduce actual proceeds. Break-even excludes costs.
+1. **Overview** explains the current move. Open **Settings**, check **Monitor an open position**, and copy direction, entry, full base asset size, margin, leverage and liquidation price from the exchange. Save. Refresh these manually after any change. Never enter exchange credentials.
+2. **What if I close?** compares closing immediately, waiting for recent turning points, the entry price, the opposite setup threshold and your warning boundary. The table uses full base asset size × price change, reversing the sign for shorts. Leverage is already reflected in size. Costs and slippage reduce actual proceeds. Break-even excludes costs.
 3. **Switch direction** models a separate hypothetical trade at the current sampled price. Enter a new margin, leverage, future price and optionally a new liquidation price. Closing an existing position does not require opening another one. Neither action can be executed in this app.
 4. **Technical** retains the chart, OHLCV, long and short checks, raw indicator table and definitions. Hover or tap the chart to inspect a candle. Position details and history are hidden here for screenshots. Configured levels remain visible. This is a display preference, not access control. Browser alerts can still appear.
 5. **Backtest** measures how the saved rules behaved historically. **Settings** controls both strategies, price alerts, the liquidation warning distance and report frequency.
@@ -26,7 +32,7 @@ Sign up separately. No new account inherits old personal data. The previous sing
 - Use **New here? Create account** with your display name, username and password. Sign in with username and password. The header shows your display name. **Log out** ends this browser session. Server monitoring continues while you are signed out.
 - Names accept up to 64 characters including Persian letters, spaces and ordinary name punctuation. Usernames take 1–32 ASCII letters, digits, dots, underscores or hyphens and are case-insensitive. Passwords accept up to 128 characters with no complexity rule. Choose a unique password. There is no password recovery feature.
 - Switch between English and فارسی from the header or Settings. The server stores the selection on your account. Changing it updates the interface, history, notifications and future Telegram messages. Persian uses right-to-left layout, Vazirmatn and Tehran dates. Numeric market inputs use a decimal point. The alert list also accepts Persian digits and commas.
-- A new profile starts without a position or custom alerts. At the first successful market cycle, the nearest hourly turning points above and below ETH seed resistance and support. If a side has no recent pivot, a 2% offset is used on that side. These are editable starting points. Both stay fixed until you change them. The monitor evaluates long and short setups whether or not you have a position.
+- A new profile starts without a position or custom alerts. At the first successful market cycle, the nearest hourly turning points above and below the current price seed resistance and support. If a side has no recent pivot, a 2% offset is used on that side. These are editable starting points. Both stay fixed until you change them. The monitor evaluates long and short setups whether or not you have a position.
 
 ## Connect a Telegram chat
 
@@ -83,7 +89,7 @@ The dashboard, local API and SQLite contain sensitive values. Use a trusted host
 
 ## Market data and strategy
 
-- [Public Nobitex candles](https://github.com/nobitex/docs-api/blob/master/source/includes/_market_data.md) supply the latest 5m price. The next poll starts ten seconds after each cycle. Data uses a five-second close buffer. The forming candle combines available 5m bars for display only. All strategy checks use closed bars. Times on the dashboard use Tehran time.
+- [Public Nobitex candles](https://github.com/nobitex/docs-api/blob/master/source/includes/_market_data.md) supply the latest 5m price. A shared WebSocket supplies recent quotes. Checks run on a ten-second schedule with no overlapping cycles per pair. A paced REST queue handles discovery, history, gaps and stale streams. Busy periods can delay checks. Data uses a five-second close buffer. The forming candle combines available 5m bars for display only. All strategy checks use closed bars. Times on the dashboard use Tehran time.
 - Price alerts fire on crossing a selected value in either direction between samples. Liquidation distance is measured from the latest sampled price toward the manually entered boundary. A warning fires on entering the band and again on reaching that boundary. These checks can continue if only a slower interval fails. Brief crossings, network outages, changes in exchange reference price and downtime can lead to missed or late warnings. This cannot protect an account or replace an exchange order.
 - Watching waits for a new 1h close crossing the configured resistance upward or support downward by more than 1/300 of the level. The candle must move in that direction with a body of at least 60% of the range and volume of at least 1.5 times the previous 20 bars’ mean by default.
 - Breakout waits for a subsequent 15m bar overlapping the level ±1/300 on declining volume. A close beyond the wrong edge resets the retest. Retest waits for a higher low for longs or lower high for shorts, followed by a directional close beyond the intervening extreme and trigger with rising volume.

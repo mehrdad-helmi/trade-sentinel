@@ -18,8 +18,7 @@ const standalone = () =>
   installed ||
   display.matches ||
   !!(navigator as Navigator & { standalone?: boolean }).standalone;
-const changed = () =>
-  window.dispatchEvent(new Event("sentinel-install-change"));
+const changed = () => window.dispatchEvent(new Event("chita-install-change"));
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
   pending = event as InstallEvent;
@@ -31,7 +30,7 @@ window.addEventListener("appinstalled", () => {
   pending = undefined;
   changed();
 });
-const snooze = "sentinel.installAfter";
+const snooze = "chita.installAfter";
 const week = 7 * 24 * 60 * 60 * 1000;
 export function Install({
   offer,
@@ -51,11 +50,11 @@ export function Install({
       setPrompt(pending);
       if (standalone()) show(false);
     }
-    window.addEventListener("sentinel-install-change", update);
+    window.addEventListener("chita-install-change", update);
     display.addEventListener("change", update);
     update();
     return () => {
-      window.removeEventListener("sentinel-install-change", update);
+      window.removeEventListener("chita-install-change", update);
       display.removeEventListener("change", update);
     };
   }, []);

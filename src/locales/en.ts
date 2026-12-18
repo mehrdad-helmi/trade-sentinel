@@ -1,14 +1,26 @@
 export default {
-  "install.title": "Install Trade Sentinel",
+  "market.select": "Choose market",
+  "market.search": "Search by symbol, e.g. BTC",
+  "market.recent": "Recently viewed",
+  "market.all": "Active markets",
+  "market.empty": "No matching market",
+  "market.close": "Close",
+  "market.unavailable": "Market unavailable. Select another pair or retry.",
+  "market.unit": "IRT prices and margin are in tomans (1 toman = 10 rials).",
+  "market.warm":
+    "Loading candle history. New listings may have too little history for indicators.",
+  "error.market": "This market is no longer available.",
+
+  "install.title": "Install Chita Trade",
   "install.intro":
-    "Open Sentinel in its own window and read the guide offline. Live prices and account data require a connection.",
+    "Open Chita Trade in its own window and read the guide offline. Live prices and account data require a connection.",
   "install.action": "Install",
   "install.later": "Maybe later",
   "install.close": "Got it",
   "install.ios":
     "In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if shown, then tap Add.",
   "install.manual":
-    "Look for Install app or Add to Home Screen in your browser menu. If neither appears, try opening Sentinel in Chrome or Edge.",
+    "Look for Install app or Add to Home Screen in your browser menu. If neither appears, try opening Chita Trade in Chrome or Edge.",
   "offline.title": "Unable to connect",
   "offline.message":
     "You can read the guide offline. Reconnect to load your account, alerts and live prices.",
@@ -51,8 +63,7 @@ export default {
   "account.theServerNeedsTELEGRAMTOKENIn":
     "The server needs TELEGRAM_TOKEN in .env.",
   "account.username": "Username",
-  "account.yourETHUSDTMonitorStrategyAnd":
-    "Your ETH/USDT monitor, strategy and alerts.",
+  "account.monitorIntro": "Your Nobitex market monitor, strategy and alerts.",
   "alert.Long": "A sustained rise hurts shorts.",
   "alert.Short": "A sustained fall hurts longs.",
   "alert.down": "Crossed down through {level}",
@@ -70,8 +81,8 @@ export default {
   "app.at": "at",
   "app.averagePriceWeightedByVolumeSince":
     "Average price weighted by volume since Tehran midnight. Shown through 1h only.",
-  "app.averageRecentRangeInUSDTLarger":
-    "Average recent range in USDT. Larger swings increase the risk of hitting a liquidation level in either direction.",
+  "app.atrHint":
+    "Average recent range in {quote}. Larger swings increase the risk of hitting a liquidation level in either direction.",
   "app.bbHigh": "BB high",
   "app.bbLow": "BB low",
   "app.bearishDivergence": "Bearish divergence",
@@ -125,7 +136,7 @@ export default {
   "app.noChangesYetPriceAlertsWork":
     "No changes yet. Price alerts work independently of the setup.",
   "app.noRecentTurnsFound": "No recent turns found",
-  "app.nobitexETHEREUM": "NOBITEX / ETHEREUM",
+  "app.exchange": "NOBITEX",
   "app.none": "None",
   "app.paused": "Paused",
   "app.personalPositionAndAlertHistoryAre":
@@ -141,8 +152,7 @@ export default {
     "Price made a lower low while RSI made a higher low. Sellers may be weakening.",
   "app.priceRISE": "PRICE RISE",
   "app.priceVolume": "Price & volume",
-  "app.readOnlyEstimatesInUSDTTehran":
-    "Read-only · Estimates in USDT · Tehran time",
+  "app.disclaimer": "Read-only · Estimates in {quote} · Tehran time",
   "app.resistance": "resistance",
   "app.resistanceAbove": "Resistance above",
   "app.retryingAutomatically": "Retrying automatically.",
@@ -176,10 +186,9 @@ export default {
   "app.wherePriceHasTurned": "Where price has turned",
   "app.yes": "Yes",
   below: "below",
-  "bot.connected": "Trade Sentinel connected.",
-  "bot.start":
-    "Trade Sentinel started · ETH/USDT. Waiting for fresh market data.",
-  "bot.test": "Trade Sentinel · Telegram connection test",
+  "bot.connected": "Chita Trade connected.",
+  "bot.start": "Chita Trade started. Waiting for fresh market data.",
+  "bot.test": "Chita Trade · Telegram connection test",
   "chart.c": "C",
   "chart.h": "H",
   "chart.l": "L",
@@ -234,7 +243,7 @@ export default {
   "pattern.down": "a lower high and another push down",
   "pattern.up": "a higher low and another push up",
   "risk.gap":
-    "{side} · {gap}% to your entered liquidation level. A 1% rise changes gross P/L by {delta} USDT.",
+    "{side} · {gap}% to your entered liquidation level. A 1% rise changes gross P/L by {delta} {quote}.",
   "risk.reached":
     "Your entered liquidation level has been reached. Check the exchange.",
   stretched:
@@ -256,22 +265,21 @@ export default {
   "tools.completedTrades": "completed trades",
   "tools.compoundedReturn": "% · Compounded return",
   "tools.confirmations": "confirmations ·",
-  "tools.copyTheseNumbersFromETHUSDT":
-    "Copy these numbers from ETH/USDT in Nobitex. Update them manually after any change. Turning monitoring off and saving removes this position.",
+  "tools.copyPosition":
+    "Copy these numbers from {base}/{quote} in Nobitex. Update them manually after any change. Turning monitoring off and saving removes this position.",
   "tools.daysExchangeHistoryMayBeShorter":
     "days. Exchange history may be shorter than requested. Overlapping and unfinished trades are excluded.",
   "tools.daysRequested": "Days requested",
   "tools.direction": "Direction",
-  "tools.each10USDTMoveChangesGross":
-    " Each 10 USDT move changes gross profit by ",
+  "tools.grossChange": " Each 10 {quote} move changes gross profit by ",
   "tools.entry": "Entry",
-  "tools.entryPriceUSDT": "Entry price · USDT",
-  "tools.ethAt": "ETH at",
+  "tools.entryPrice": "Entry price · {quote}",
+  "tools.assetAt": "{base} at",
   "tools.exchangeLiquidationPrice": "Exchange liquidation price",
   "tools.exit": "Exit",
   "tools.exitPrice": "Exit price",
   "tools.feesSlippagePerSide": "Fees + slippage per side %",
-  "tools.fullSizeETH": "Full size · ETH",
+  "tools.fullSize": "Full size · {base}",
   "tools.futurePrice": "Future price",
   "tools.higherVolumeAndBodyThresholdsFilter":
     "Higher volume and body thresholds filter out smaller moves. Retest and cancellation prices scale with the levels. Editing these levels does not edit your price alerts.",
@@ -288,7 +296,7 @@ export default {
   "tools.longResistance": "Long resistance",
   "tools.margin": "· Margin",
   "tools.marginLeft": "Margin left",
-  "tools.marginUSDT": "Margin · USDT",
+  "tools.marginAmount": "Margin · {quote}",
   "tools.marketSummary": "Market summary",
   "tools.min": " min",
   "tools.minimumCandleBody": "Minimum candle body %",
@@ -299,7 +307,7 @@ export default {
   "tools.newLiquidationOptional": "New liquidation · optional",
   "tools.newLiquidationRiskUnknownSupplyA":
     "New liquidation risk unknown. Supply a valid price on the adverse side.",
-  "tools.newMarginUSDT": "New margin · USDT",
+  "tools.newMargin": "New margin · {quote}",
   "tools.noCompletedTradesThereIsNo":
     "No completed trades. There is no performance estimate.",
   "tools.ofMargin": "% of margin",
@@ -346,15 +354,15 @@ export default {
   "tools.questionMark": "?",
   "tools.upTo20PricesCrossingsUse":
     "Up to 20 prices. Crossings use sampled prices and can miss brief spikes.",
-  "tools.usdt": " USDT.",
-  "tools.usdtA1AdverseMoveCosts": "USDT · A 1% adverse move costs",
+  "tools.usdt": " {quote}.",
+  "tools.usdtA1AdverseMoveCosts": "{quote} · A 1% adverse move costs",
   "tools.usdtBeforeCostsStayingFlatLeaves":
-    "USDT before costs. Staying flat leaves no further ETH exposure.",
-  "tools.usdtCombined": "USDT · Combined",
+    "{quote} before costs. Staying flat leaves no further {base} exposure.",
+  "tools.usdtCombined": "{quote} · Combined",
   "tools.usdtEstimatesForTheFullPosition":
-    "USDT estimates for the full position before fees, borrowing costs and slippage. Liquidation distance uses the manually entered price. Actual account values can differ.",
-  "tools.useTheFullETHAmountLeverage":
-    "Use the full ETH amount. Leverage is already reflected in size. The exchange may use a different price for liquidation.",
+    "{quote} estimates for the full position before fees, borrowing costs and slippage. Liquidation distance uses the manually entered price. Actual account values can differ.",
+  "tools.fullSizeHint":
+    "Use the full {base} amount. Leverage is already reflected in size. The exchange may use a different price for liquidation.",
   "tools.warningBoundary": "Warning boundary",
   "tools.whatIfIClose": "What if I close?",
   "tools.yourLinkedChatReceivesAlertsWithout":

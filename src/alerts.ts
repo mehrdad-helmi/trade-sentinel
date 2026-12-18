@@ -1,3 +1,4 @@
+import { decimal, initialPair } from "./pairs.ts";
 import { i18n, type Language } from "./i18n.ts";
 import { distance, pnl, type Settings } from "./model.ts";
 export function changes(
@@ -26,8 +27,13 @@ export function changes(
   }
   return notices;
 }
-export function risk(s: Settings, price: number, lang: Language = "en") {
-  const { t } = i18n(lang);
+export function risk(
+  s: Settings,
+  price: number,
+  lang: Language = "en",
+  symbol = initialPair,
+) {
+  const { t } = i18n(lang, symbol);
   const p = s.position;
   if (!p) return "";
   const gap = distance(p, price);
@@ -36,6 +42,6 @@ export function risk(s: Settings, price: number, lang: Language = "en") {
     : t("risk.gap", {
         side: t(p.side),
         gap: gap.toFixed(2),
-        delta: (pnl(p, price * 1.01) - pnl(p, price)).toFixed(2),
+        delta: decimal(pnl(p, price * 1.01) - pnl(p, price)),
       });
 }

@@ -36,7 +36,7 @@ export const defaults = (level: number): Settings => ({
   position: null,
 });
 export function validate(s: Settings): Settings {
-  const between = (x: number, min = 1e-10, max = 1e9) =>
+  const between = (x: number, min = 1e-10, max = Number.MAX_SAFE_INTEGER) =>
     Number.isFinite(x) && x >= min && x <= max;
   if (
     !s ||
@@ -139,6 +139,7 @@ export type Notice = {
   fa?: { title: string; body: string };
 };
 export type Dashboard = {
+  symbol: string;
   settings: Settings;
   states: Record<Side, State>;
   metrics: Record<Frame, Metrics>;

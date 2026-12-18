@@ -1,3 +1,4 @@
+import { initialPair } from "../src/pairs";
 import {
   createContext,
   useContext,
@@ -12,9 +13,10 @@ import { languages, i18n, isLanguage } from "../src/i18n";
 import type { Side } from "../src/model";
 import type { Stage } from "../src/engine";
 import "@fontsource-variable/vazirmatn";
+export const MarketContext = createContext(initialPair);
 const Locale = createContext<Language>("en");
 export function useCopy() {
-  const copy = i18n(useContext(Locale));
+  const copy = i18n(useContext(Locale), useContext(MarketContext));
   return {
     ...copy,
     sideText: (s: Side) => copy.t(s),
@@ -32,7 +34,7 @@ export function useCopy() {
 export async function post(url: string, body: unknown = {}) {
   const res = await fetch("/api/" + url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-sentinel": "local" },
+    headers: { "Content-Type": "application/json", "x-chita": "local" },
     body: JSON.stringify(body),
   });
   if (res.status === 401) window.dispatchEvent(new Event("expired"));
@@ -60,12 +62,12 @@ function Access({
       <article>
         <section>
           <b>
-            <Radar /> Trade Sentinel
+            <Radar /> Chita Trade
           </b>
           {preferences}
         </section>
         <h1>{signup ? t("account.createAccount") : t("account.signIn")}</h1>
-        <p>{t("account.yourETHUSDTMonitorStrategyAnd")}</p>
+        <p>{t("account.monitorIntro")}</p>
         <form
           key={String(signup)}
           onSubmit={async (e) => {
@@ -270,7 +272,7 @@ export function Account({
           <main className="offline">
             <article>
               <section>
-                <b>Trade Sentinel</b>
+                <b>Chita Trade</b>
                 {preferences}
               </section>
               <h1>{t("offline.title")}</h1>

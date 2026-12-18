@@ -1,3 +1,4 @@
+import { frames } from "./market.ts";
 import { i18n, isLanguage, type Language } from "./i18n.ts";
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
@@ -8,13 +9,9 @@ import {
 } from "@nestjs/platform-fastify";
 import { Server } from "socket.io";
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  periods,
-  indicators,
-  replay,
-  backtest,
   type History,
   type State,
   type Frame,
@@ -31,7 +28,13 @@ import {
   type Dashboard,
 } from "./model.ts";
 import { changes } from "./alerts.ts";
-import { archive, frames, fetchBars, extend } from "./market.ts";
+import { archive, extend } from "./market.ts";
+import { workspaces, catalog, type Workspace } from "./workspaces.ts";
+import { initialPair, pair, decimal, validSymbol } from "./pairs.ts";
+import { feed } from "./feed.ts";
+import { compute } from "./compute.ts";
+import { request } from "./transport.ts";
+import type { Analysis } from "./analysis.ts";
 
 import { accounts, sessionKey } from "./accounts.ts";
 import { telegramBot } from "./telegram.ts";
@@ -56,33 +59,15 @@ db.exec(
 );
 const users = accounts(db);
 const journal = archive(db);
-type Workspace = {
-  settings: Settings;
-  states: Record<Side, State>;
-  history: Notice[];
-  asOf: number;
-  price?: number;
-  resetRisk?: boolean;
-  lastReport: number;
-};
+const store = workspaces(db),
+  data = feed(journal),
+  cpu = compute();
+const markets = new Map<string, Partial<Dashboard>>();
+let available = store.list();
 const reset = (): Record<Side, State> => ({
   Long: { stage: "Watching" },
   Short: { stage: "Watching" },
 });
-const ids = () =>
-  db
-    .prepare("SELECT id FROM users")
-    .all()
-    .map((row) => Number(row.id));
-const getState = db.prepare("SELECT state FROM users WHERE id=?");
-function read(uid: number): Workspace | undefined {
-  const raw = getState.get(uid)?.state;
-  return raw ? JSON.parse(String(raw)) : undefined;
-}
-const put = db.prepare("UPDATE users SET state=? WHERE id=?");
-function save(uid: number, next: Workspace) {
-  put.run(JSON.stringify(next), uid);
-}
 class MonitorModule {}
 Module({})(MonitorModule);
 const adapter = new FastifyAdapter({
@@ -114,7 +99,7 @@ api.addHook("onRequest", async (req, res) => {
     .header("Referrer-Policy", "no-referrer");
   if (
     !allowed(req.headers.host, req.headers.origin) ||
-    (req.method === "POST" && req.headers["x-sentinel"] !== "local")
+    (req.method === "POST" && req.headers["x-chita"] !== "local")
   )
     return res.code(403).send({ error: "origin" });
   const path = req.routeOptions.url ?? req.url.split("?")[0];
@@ -139,41 +124,53 @@ const io = new Server(app.getHttpServer(), {
   allowRequest: (req, done) =>
     done(null, allowed(req.headers.host, req.headers.origin)),
 });
-let market: Partial<Dashboard> = { status: "Connecting" };
+const shell = readFileSync("dist/index.html");
+api.get("/market/:symbol", async (req, res) => {
+  if (!validSymbol((req.params as { symbol: string }).symbol))
+    return res.code(404).send();
+  return res.type("text/html; charset=utf-8").send(shell);
+});
+api.get("/api/markets", async () => ({ symbols: available }));
 const bot = telegramBot(TELEGRAM_TOKEN, users, push);
-function snapshot(uid: number) {
+function snapshot(uid: number, symbol: string) {
   const profile = users.profile(uid),
-    work = read(uid);
+    work = store.read(uid, symbol);
   return {
-    ...market,
+    status: "Connecting",
+    ...markets.get(symbol),
     ...work,
+    symbol,
     history: work?.history.map((n) => localize(n, profile.language)) ?? [],
     profile,
     showHelp: users.needsHelp(uid),
     ...bot.info(uid),
   };
 }
-function emit(uid: number, event: string, data: unknown) {
-  for (const socket of io.sockets.sockets.values())
-    if (socket.data.uid === uid) {
-      if (users.verify(socket.data.key) !== uid) socket.disconnect(true);
-      else socket.emit(event, data);
-    }
+function push(uid: number, symbol?: string) {
+  for (const socket of io.sockets.sockets.values()) {
+    if (socket.data.uid !== uid || (symbol && socket.data.symbol !== symbol))
+      continue;
+    if (users.verify(socket.data.key) !== uid) socket.disconnect(true);
+    else socket.emit("snapshot", snapshot(uid, socket.data.symbol));
+  }
 }
-function push(uid: number) {
-  if ([...io.sockets.sockets.values()].some((s) => s.data.uid === uid))
-    emit(uid, "snapshot", snapshot(uid));
-}
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   const key = sessionKey(socket.handshake.headers.cookie),
     uid = users.verify(key);
   if (!uid || socket.handshake.auth?.uid !== uid) return next(Error("expired"));
-  socket.data = { uid, key };
+  const symbol = socket.handshake.auth.symbol ?? initialPair;
+  if (!available.includes(symbol)) await firstCatalog;
+  if (!validSymbol(symbol) || !available.includes(symbol))
+    return next(Error("market"));
+  socket.data = { uid, key, symbol };
   next();
 });
-io.on("connection", (socket) =>
-  socket.emit("snapshot", snapshot(socket.data.uid)),
-);
+io.on("connection", (socket) => {
+  const { uid, symbol } = socket.data;
+  store.add(uid, symbol);
+  socket.emit("snapshot", snapshot(uid, symbol));
+  schedule(symbol);
+});
 function revoke(cookie?: string) {
   const key = sessionKey(cookie);
   users.revoke(key);
@@ -188,21 +185,27 @@ for (const action of ["login", "signup"]) {
       return res.code(403).send({ error: "closed" });
     const result = await users.authenticate(req.body, action === "signup");
     if (!result) return res.code(400).send({ error: action });
+    store.add(result.uid);
     revoke(req.headers.cookie);
     res.header(
       "Set-Cookie",
-      "sentinel=" + result.token + attributes + "; Max-Age=604800",
+      "chita=" + result.token + attributes + "; Max-Age=604800",
     );
     return users.profile(result.uid);
   });
 }
 api.post("/api/logout", async (req, res) => {
   revoke(req.headers.cookie);
-  res.header("Set-Cookie", "sentinel=" + attributes + "; Max-Age=0");
+  res.header("Set-Cookie", "chita=" + attributes + "; Max-Age=0");
   return { ok: true };
 });
 api.get("/api/me", async (req) => users.profile(who(req)));
-api.get("/api/status", async (req) => snapshot(who(req)));
+api.get("/api/status", async (req, res) => {
+  const symbol = (req.query as { symbol?: string }).symbol ?? initialPair;
+  if (!available.includes(symbol))
+    return res.code(400).send({ error: "market" });
+  return snapshot(who(req), symbol);
+});
 api.post("/api/help-seen", async (req) => {
   const uid = who(req);
   users.dismissHelp(uid);
@@ -236,8 +239,11 @@ api.post("/api/test", async (req, res) => {
     : res.code(502).send({ error: "sendFailed" });
 });
 api.post("/api/settings", async (req, res) => {
+  const symbol = (req.body as any)?.symbol ?? initialPair;
+  if (!validSymbol(symbol) || !available.includes(symbol))
+    return res.code(400).send({ error: "market" });
   const uid = who(req),
-    work = read(uid) ?? {
+    work = store.read(uid, symbol) ?? {
       settings: defaults(0),
       states: reset(),
       history: [],
@@ -253,14 +259,16 @@ api.post("/api/settings", async (req, res) => {
       JSON.stringify(settings.position) !==
         JSON.stringify(work.settings.position) ||
       settings.warning !== work.settings.warning;
-    save(uid, {
+    store.save(uid, symbol, {
       ...work,
+      custom: true,
       settings,
       ...(riskChanged ? { resetRisk: true } : {}),
       ...(changed ? { states: reset(), asOf: 0 } : {}),
       lastReport: clock(),
     });
-    push(uid);
+    push(uid, symbol);
+    schedule(symbol);
     return { ok: true };
   } catch (e) {
     return res.code(400).send({ error: "invalidSettings" });
@@ -268,7 +276,12 @@ api.post("/api/settings", async (req, res) => {
 });
 let testing = false;
 api.post("/api/backtest", async (req, res) => {
-  const work = read(who(req));
+  const symbol = (req.body as any)?.symbol ?? initialPair;
+  if (!validSymbol(symbol) || !available.includes(symbol))
+    return res.code(400).send({ error: "market" });
+  const work = store.read(who(req), symbol),
+    market = markets.get(symbol);
+  if (!market) return res.code(409).send({ error: "waiting" });
   if (!work) return res.code(409).send({ error: "waiting" });
   const { days, hold, cost, side } = (req.body ?? {}) as {
     days: number;
@@ -291,8 +304,13 @@ api.post("/api/backtest", async (req, res) => {
   try {
     const settings = work.settings,
       end = market.bars["15m"].at(-1)!.time + 900;
-    const h = await extend(journal.read(market.bars), end, days);
-    return backtest(h, end, days, hold, cost, settings, side);
+    const h = await extend(
+      journal.read(market.bars, symbol),
+      end,
+      days,
+      symbol,
+    );
+    return await cpu.test(h, end, days, hold, cost, settings, side);
   } catch (e) {
     return res.code(502).send({
       error: "noHistory",
@@ -301,25 +319,16 @@ api.post("/api/backtest", async (req, res) => {
     testing = false;
   }
 });
-await app.listen(Number(PORT), HOST);
-void bot.poll();
-for (const uid of ids())
-  if (read(uid)?.settings.startup)
-    void bot.send(uid, i18n(users.profile(uid).language).t("bot.start"));
-const cache = {} as History;
-async function load(f: Frame, now: number) {
-  const last = cache[f]?.at(-1);
-  if (f !== "5m" && last && last.time + periods[f] > now) return;
-  cache[f] = await fetchBars(f, now);
-}
-function dispatch(uid: number, n: Notice) {
+function dispatch(uid: number, symbol: string, n: Notice) {
   const lang = users.profile(uid).language,
     v = localize(n, lang);
-  emit(uid, "alert", v);
+  for (const client of io.sockets.sockets.values())
+    if (client.data.uid === uid && users.verify(client.data.key) === uid)
+      client.emit("alert", { ...v, symbol });
   void bot.send(
     uid,
     [
-      "ETH/USDT · " + n.price.toFixed(2),
+      pair(symbol).label + " · " + decimal(n.price),
       v.title,
       v.body,
       new Date(n.time * 1000).toISOString(),
@@ -344,79 +353,35 @@ function crossings(
     }),
   );
 }
-function update(now: number) {
-  const bars = {} as History,
-    metrics = {} as Record<Frame, Metrics>,
-    forming: Dashboard["forming"] = {};
-  const latest = cache["5m"].at(-1)!,
-    price = latest.close;
-  for (const f of frames) {
-    const step = periods[f];
-    bars[f] = cache[f].filter((b) => b.time + step <= now);
-    metrics[f] = indicators(bars[f], step);
-    const time = bars[f].at(-1)!.time + step;
-    const partial = cache["5m"].filter((b) => b.time >= time);
-    if (partial[0]?.time === time && latest.time < time + step)
-      forming[f] = {
-        time,
-        open: partial[0].open,
-        high: Math.max(...partial.map((b) => b.high)),
-        low: Math.min(...partial.map((b) => b.low)),
-        close: price,
-        volume: partial.reduce((n, b) => n + b.volume, 0),
-      };
-  }
-  journal.record(bars);
-
-  const areas = zones(bars["1h"], price, metrics["1h"].atr);
-  market = { price, bars, metrics, zones: areas, forming, status: "Live" };
-  for (const uid of ids()) {
-    const work = read(uid) ?? {
-      settings: {
-        ...defaults(+(areas.above[0]?.value ?? price * 1.02).toPrecision(9)),
-        support: +(areas.below[0]?.value ?? price * 0.98).toPrecision(9),
-      },
-      states: reset(),
-      history: [],
-      asOf: 0,
-      lastReport: now,
-    };
-    evaluateUser(uid, work, now, price, bars, metrics, areas);
-  }
-}
 function evaluateUser(
   uid: number,
+  symbol: string,
   work: Workspace,
   now: number,
   price: number,
-  bars: History,
   metrics: Record<Frame, Metrics>,
   areas: ReturnType<typeof zones>,
+  analysis: Analysis["results"][number],
 ) {
   const s = work.settings,
-    resume = work.asOf > 0 && now >= work.asOf && now - work.asOf < 48 * 3600;
-  const states = reset();
+    states = reset(),
+    resume = analysis.resume;
   const context = nearby(metrics, areas, "en"),
     fa = nearby(metrics, areas, "fa");
   const notices: Notice[] = crossings(work, price, now, context, fa),
     out = [...notices];
   for (const side of directions) {
-    const result = replay(
-      bars,
-      now,
-      s.level,
-      resume ? work.states[side] : undefined,
-      resume ? work.asOf : undefined,
-      side,
-      s,
-    );
+    const result = analysis[side];
     states[side] = result.state;
     for (const e of result.events) {
       const message = (lang: Language) => {
         const { t } = i18n(lang);
         return {
           title: t(side) + " · " + t(e.stage),
-          body: description(side, e.stage, s, lang) + " " + t(`alert.${side}`),
+          body:
+            description(side, e.stage, s, lang, symbol) +
+            " " +
+            t(`alert.${side}`),
         };
       };
       const n = {
@@ -454,39 +419,93 @@ function evaluateUser(
     out.push(n);
     lastReport = now;
   }
-  save(uid, {
-    settings: s,
-    states,
-    price,
-    asOf: now,
-    lastReport,
-    history: [...notices.reverse(), ...work.history]
-      .sort((a, b) => b.time - a.time)
-      .slice(0, 100),
-  });
-  out.forEach((n) => dispatch(uid, n));
+  store.save(
+    uid,
+    symbol,
+    {
+      custom: work.custom,
+      settings: s,
+      states,
+      price,
+      asOf: now,
+      lastReport,
+      history: [...notices.reverse(), ...work.history]
+        .sort((a, b) => b.time - a.time)
+        .slice(0, 100),
+    },
+    false,
+    notices.length > 0,
+  );
+  out.forEach((n) => dispatch(uid, symbol, n));
 }
-async function tick() {
-  const now = clock() - 5;
+
+let stopping = false,
+  discoveryBusy = false;
+const running = new Set<string>();
+function needed() {
+  return [
+    ...new Set([
+      ...store.monitored(),
+      ...[...io.sockets.sockets.values()].map((s) => String(s.data.symbol)),
+    ]),
+  ].filter((s) => available.includes(s));
+}
+async function discover() {
+  if (discoveryBusy) return;
+  discoveryBusy = true;
   try {
-    // Serialize exchange requests to avoid a burst when several candles roll over together.
-    const results: PromiseSettledResult<void>[] = [];
-    for (const frame of frames) {
-      try {
-        await load(frame, now);
-        results.push({ status: "fulfilled", value: undefined });
-      } catch (reason) {
-        results.push({ status: "rejected", reason });
-      }
+    const raw = await request(new URL("https://apiv2.nobitex.ir/market/stats"));
+    if (stopping || raw.status !== "ok" || !raw.stats) return;
+    const found = catalog(raw.stats);
+    if (!found.size) return;
+    store.refresh(found);
+    available = store.list();
+    for (const s of io.sockets.sockets.values()) {
+      s.emit("markets", available);
+      if (!available.includes(s.data.symbol)) s.emit("unavailable");
     }
-    // Keep price and proximity alerts working if a slower timeframe fails.
-    if (
-      results.some((result) => result.status === "rejected") &&
-      results[frames.indexOf("5m")].status === "fulfilled"
-    ) {
-      const price = cache["5m"].at(-1)!.close;
-      for (const uid of ids()) {
-        const work = read(uid);
+  } catch {
+    if (!stopping) console.warn("Using saved market catalog");
+  } finally {
+    discoveryBusy = false;
+  }
+}
+function schedule(symbol: string) {
+  if (stopping || running.has(symbol) || !available.includes(symbol)) return;
+  running.add(symbol);
+  void update(symbol)
+    .catch((e) => {
+      if (stopping) return;
+      const reason =
+        e instanceof Error && /^Nobitex HTTP [0-9]+$/.test(e.message)
+          ? e.message
+          : "Market data unavailable";
+      markets.set(symbol, {
+        ...markets.get(symbol),
+        status: "Offline",
+        reason,
+      });
+    })
+    .finally(() => {
+      running.delete(symbol);
+      if (!stopping) for (const uid of store.ids(symbol)) push(uid, symbol);
+    });
+}
+function participants(symbol: string) {
+  const ids = new Set(store.subscribers(symbol));
+  for (const socket of io.sockets.sockets.values())
+    if (socket.data.symbol === symbol) ids.add(socket.data.uid);
+  return [...ids];
+}
+async function update(symbol: string) {
+  const now = clock() - 5;
+  const batch = await data.collect(symbol, now);
+  if (stopping || !available.includes(symbol)) return;
+  const price = batch.price;
+  if (!batch.bars || !price) {
+    if (price && clock() - now < 45)
+      for (const uid of participants(symbol)) {
+        const work = store.read(uid, symbol);
         if (!work) continue;
         const items = crossings(
           work,
@@ -495,44 +514,129 @@ async function tick() {
           i18n("en").t("alert.paused"),
           i18n("fa").t("alert.paused"),
         );
-        save(uid, {
-          ...work,
-          resetRisk: false,
-          price,
-          history: [...items, ...work.history].slice(0, 100),
-        });
-        items.forEach((n) => dispatch(uid, n));
+        store.save(
+          uid,
+          symbol,
+          {
+            ...work,
+            resetRisk: false,
+            price,
+            history: [...items, ...work.history].slice(0, 100),
+          },
+          false,
+          items.length > 0,
+        );
+        items.forEach((item) => dispatch(uid, symbol, item));
       }
-    }
-    for (const result of results)
-      if (result.status === "rejected") throw result.reason;
-    update(now);
-  } catch (e) {
-    const reason =
-      e instanceof Error &&
-      /^(Nobitex HTTP \d{3}|Incomplete history|Invalid candle or gap|Stale history)$/.test(
-        e.message,
-      )
-        ? e.message
-        : "Market data unavailable";
-    if (market.status !== "Offline") console.warn(reason);
-    market = { ...market, status: "Offline", reason };
+    throw batch.problem;
   }
-  for (const uid of ids()) push(uid);
-  if (!stopping) timer = setTimeout(tick, 10000);
+  const { bars, forming } = batch;
+  journal.record(bars, symbol);
+  if (clock() - now >= 45) throw Error("Stale cycle");
+  const ids = participants(symbol);
+  const existing = ids.map((uid) => store.read(uid, symbol));
+  const strategies = ids.map((uid, i) => ({
+    uid,
+    states: existing[i]?.states ?? reset(),
+    asOf: existing[i]?.asOf ?? 0,
+    settings: existing[i]?.settings ?? defaults(price),
+  }));
+  // Initial levels depend on ATR. Seed on the worker before replaying a new market.
+  const seed = existing.includes(undefined)
+    ? await cpu.analyze({ symbol, bars, now, strategies: [] })
+    : undefined;
+  const initial = seed && zones(bars["1h"], price, seed.metrics["1h"].atr);
+  if (initial)
+    for (const [i, entry] of strategies.entries())
+      if (!existing[i])
+        entry.settings = {
+          ...defaults(
+            +(initial.above[0]?.value ?? price * 1.02).toPrecision(9),
+          ),
+          support: +(initial.below[0]?.value ?? price * 0.98).toPrecision(9),
+        };
+  const cached = markets.get(symbol);
+  const unchanged =
+    cached?.metrics &&
+    frames.every((f) => cached.bars?.[f].at(-1)?.time === bars[f].at(-1)?.time);
+  const boundary = Math.max(
+    bars["1h"].at(-1)!.time + 3600,
+    bars["15m"].at(-1)!.time + 900,
+  );
+  const { metrics, results } =
+    unchanged && strategies.every((s) => s.asOf >= boundary && s.asOf <= now)
+      ? {
+          metrics: cached.metrics!,
+          results: strategies.map(({ uid, states }) => ({
+            uid,
+            resume: true,
+            Long: { state: states.Long, events: [] },
+            Short: { state: states.Short, events: [] },
+          })),
+        }
+      : await cpu.analyze({ symbol, bars, now, strategies });
+  if (stopping || !available.includes(symbol)) return;
+  if (clock() - now >= 45) throw Error("Stale cycle");
+  const areas = initial ?? zones(bars["1h"], price, metrics["1h"].atr);
+  markets.set(symbol, {
+    price,
+    bars,
+    metrics,
+    zones: areas,
+    forming,
+    status: "Live",
+  });
+  for (const [i, analysis] of results.entries()) {
+    const { uid } = analysis;
+    // A settings POST may have completed while the worker was running.
+    if (JSON.stringify(store.read(uid, symbol)) !== JSON.stringify(existing[i]))
+      continue;
+    const work = existing[i] ?? {
+      settings: strategies[i].settings,
+      states: reset(),
+      history: [],
+      asOf: 0,
+      lastReport: now,
+    };
+    evaluateUser(uid, symbol, work, now, price, metrics, areas, analysis);
+  }
 }
-let stopping = false;
-let timer: NodeJS.Timeout | undefined;
+function tick() {
+  const symbols = needed();
+  data.watch(symbols);
+  for (const key of markets.keys())
+    if (!symbols.includes(key)) markets.delete(key);
+  for (const symbol of symbols) schedule(symbol);
+}
+const firstCatalog = discover();
+await app.listen(Number(PORT), HOST);
+void bot.poll();
+for (const uid of store.ids(initialPair))
+  if (
+    store
+      .monitored()
+      .some(
+        (symbol) =>
+          (symbol === initialPair || store.read(uid, symbol)?.custom) &&
+          store.read(uid, symbol)?.settings.startup,
+      )
+  )
+    void bot.send(uid, i18n(users.profile(uid).language).t("bot.start"));
+tick();
+const catalogTimer = setInterval(discover, 300000),
+  timer = setInterval(tick, 10000);
 async function shutdown() {
   if (stopping) return;
   stopping = true;
-  clearTimeout(timer);
+  clearInterval(timer);
+  clearInterval(catalogTimer);
+  data.stop();
   bot.stop();
   io.engine.close();
+  await cpu.stop();
   await app.close();
   db.close();
   process.exit(0);
 }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
-void tick();

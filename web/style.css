@@ -688,3 +688,61 @@ html[dir="rtl"] .guide-table td:not(:first-child) {
 .offline section {
   flex-wrap: wrap;
 }
+nav .pair-button {
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  gap: 6px;
+  min-height: 34px;
+}
+.market-picker {
+  padding: 20px;
+  max-height: 85dvh;
+}
+.market-picker h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.market-picker h3 {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 18px 10px 6px;
+}
+.market-search {
+  position: relative;
+  margin: 12px 0;
+}
+.market-search svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.market-search input {
+  margin: 0;
+  padding: 12px;
+  padding-inline-start: 40px;
+  font-size: 16px;
+}
+.pair-list {
+  height: min(45dvh, 400px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pair-list button {
+  width: 100%;
+  justify-content: space-between;
+  font-size: 15px;
+  min-height: 44px;
+}
+.pair-list strong {
+  color: var(--ink);
+}
+@media (max-width: 720px) {
+  nav .pair-button {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  nav {
+    row-gap: 8px;
+  }
+}

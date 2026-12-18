@@ -1,3 +1,5 @@
+import { MarketPicker, MarketRoute } from "./markets";
+import { pair } from "../src/pairs";
 import { Install } from "./install";
 import { Help, Welcome } from "./help";
 import { Account, Telegram, useCopy, post } from "./account";
@@ -66,7 +68,7 @@ function useColumns() {
           string,
         ],
     ),
-    ["atr", "ATR 14", t("app.averageRecentRangeInUSDTLarger")],
+    ["atr", "ATR 14", t("app.atrHint")],
     ["vwap", "VWAP", t("app.averagePriceWeightedByVolumeSince")],
     ["relative", t("app.volume"), t("app.volumeDividedByThePrevious20")],
     ["body", t("app.bodyRatio"), t("app.howMuchOfTheHighTo")],
@@ -207,7 +209,7 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
           {sideText(side)} · {up ? t("app.priceRISE") : t("app.priceFALL")}
         </label>
         <h2>{stageText(state.stage)}</h2>
-        {description(side, state.stage, s, lang)}
+        {description(side, state.stage, s, lang, d.symbol)}
         {state.started && (
           <div>
             {t("app.expires")}
@@ -306,9 +308,10 @@ function Market({
     <>
       <section className="title">
         <div>
-          <label>{t("app.nobitexETHEREUM")}</label>
+          <label>{t("app.exchange")}</label>
           <h1 dir="ltr">
-            ETH <span>/ USDT</span> &nbsp; {fmt(d.price)}
+            {pair(d.symbol).base} <span>/ {pair(d.symbol).quote}</span> &nbsp;{" "}
+            {fmt(d.price)}
           </h1>
           <small>
             {fmt(delta)}
@@ -330,11 +333,18 @@ function Market({
               <strong>
                 {sideText(dir)} · {stageText(d.states[dir].stage)}
               </strong>{" "}
-              &nbsp; {description(dir, d.states[dir].stage, d.settings, lang)}
+              &nbsp;{" "}
+              {description(
+                dir,
+                d.states[dir].stage,
+                d.settings,
+                lang,
+                d.symbol,
+              )}
             </p>
           ))}
           {d.settings.position ? (
-            <b>{risk(d.settings, d.price, lang)}</b>
+            <b>{risk(d.settings, d.price, lang, d.symbol)}</b>
           ) : (
             <button className="primary" onClick={configure}>
               {t("app.addMyPosition")}
@@ -376,6 +386,7 @@ function Market({
           </section>
           <Suspense fallback={<div className="plot" aria-busy="true" />}>
             <Chart
+              base={pair(d.symbol).base}
               key={frame}
               bars={live && f ? [...bars, f] : bars}
               level={r.level}
@@ -464,7 +475,7 @@ function Market({
                   {sideText(x)} · {stageText(d.states[x].stage)}
                 </b>
                 <br />
-                {description(x, d.states[x].stage, d.settings, lang)}
+                {description(x, d.states[x].stage, d.settings, lang, d.symbol)}
               </p>
             ))}
             <p>{t("app.personalPositionAndAlertHistoryAre")}</p>
@@ -485,16 +496,22 @@ const pages = [
 ] as const;
 function App({
   profile,
+  symbol,
+  selectMarket,
   controls,
   language,
   update,
 }: {
   profile: Profile;
+  symbol: string;
+  selectMarket: (s: string) => void;
   controls: ReactNode;
   language: ReactNode;
   update: (p: Profile) => void;
 }) {
   const { t } = useCopy();
+  const [markets, setMarkets] = useState<string[]>([]);
+  const [unavailable, fail] = useState(false);
   const preference = "alerts." + profile.id;
   const [page, go] = useState<(typeof pages)[number]>("Overview"),
     [d, set] = useState<Dashboard>(),
@@ -505,39 +522,63 @@ function App({
         window.Notification?.permission === "granted",
     );
   useEffect(() => {
-    const socket = io({ auth: { uid: profile.id } });
+    const socket = io({ auth: { uid: profile.id, symbol } });
+    const controller = new AbortController();
+    function refresh() {
+      fetch("/api/markets", { signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((v) => {
+          if (v?.symbols) {
+            setMarkets(v.symbols);
+          }
+        })
+        .catch(() => {});
+    }
+    refresh();
+    socket.on("markets", setMarkets).on("unavailable", () => {
+      fail(true);
+      set(undefined);
+    });
     const expire = () => window.dispatchEvent(new Event("expired"));
     socket
-      .on("connect", () => connect(true))
+      .on("connect", () => {
+        connect(true);
+        fail(false);
+      })
       .on("disconnect", (reason) => {
         connect(false);
         if (reason === "io server disconnect") expire();
       })
       .on("connect_error", (e) => {
         if (e.message === "expired") expire();
+        if (e.message === "market") fail(true);
       })
       .on("snapshot", (v: Dashboard) => {
         if (v.profile.id !== profile.id) return expire();
+        if (v.symbol !== symbol) return;
+        fail(false);
         set(v);
         update(v.profile);
       })
-      .on("alert", (n: Notice) => {
+      .on("alert", (n: Notice & { symbol: string }) => {
         if (
           localStorage[preference] === "on" &&
           window.Notification?.permission === "granted"
         )
-          void notify("ETH/USDT · " + n.title, {
+          void notify(pair(n.symbol).label + " · " + n.title, {
             icon: "/icon-192.png",
-            body: fmt(n.price) + " USDT · " + n.body,
-            tag: preference + n.title + n.time,
+            body: fmt(n.price) + " " + pair(n.symbol).quote + " · " + n.body,
+            tag: preference + n.symbol + n.title + n.time,
           });
       });
     const timer = setInterval(() => clock(Date.now() / 1000), 5000);
     return () => {
+      controller.abort();
+      socket.removeAllListeners();
       socket.disconnect();
       clearInterval(timer);
     };
-  }, [profile.id]);
+  }, [profile.id, symbol]);
   async function toggle() {
     if (
       !alerts &&
@@ -555,7 +596,13 @@ function App({
       <header>
         <nav>
           <Radar size={26} />
-          Trade Sentinel
+          Chita Trade
+          <MarketPicker
+            uid={profile.id}
+            symbol={symbol}
+            markets={markets}
+            select={selectMarket}
+          />
           <span className="spacer" />
           <small className={live ? "ok" : "bad"}>
             ●{" "}
@@ -595,7 +642,18 @@ function App({
             );
           })}
         </div>
-        {!live && page !== "Help" && (
+        {unavailable && (
+          <p role="alert" className="bad">
+            {t("market.unavailable")}{" "}
+            <button onClick={() => location.reload()}>
+              {t("offline.retry")}
+            </button>
+          </p>
+        )}
+        {pair(symbol).quote === "IRT" && page !== "Help" && (
+          <p>{t("market.unit")}</p>
+        )}
+        {!unavailable && !live && page !== "Help" && (
           <p className="bad">
             {d?.bars
               ? t("app.showingLastKnownValues")
@@ -617,14 +675,16 @@ function App({
         {page === "Help" ? (
           <Help />
         ) : (
+          !unavailable &&
           d &&
-          (page === "Settings" ? (
+          (page === "Settings" && d.settings ? (
             <SettingsPanel
+              symbol={symbol}
               s={d.settings ?? defaults(0)}
               done={() => go("Overview")}
             />
           ) : page === "Backtest" ? (
-            <Backtest />
+            <Backtest symbol={symbol} />
           ) : d.settings && d.bars && d.asOf > 0 ? (
             <Market
               d={d}
@@ -632,11 +692,11 @@ function App({
               configure={() => go("Settings")}
             />
           ) : (
-            <p>{t("app.loadingClosedCandles")}</p>
+            <p>{t("market.warm")}</p>
           ))
         )}
         <p>
-          {t("app.readOnlyEstimatesInUSDTTehran")} ·{" "}
+          {t("app.disclaimer")} ·{" "}
           <a href="https://www.tradingview.com/">
             TradingView Lightweight Charts™ © 2026 TradingView, Inc.
           </a>
@@ -648,7 +708,14 @@ function App({
 createRoot(document.querySelector("#root")!).render(
   <Account offlineGuide={<Help />}>
     {(profile, controls, language, update) => (
-      <App key={profile.id} {...{ profile, controls, language, update }} />
+      <MarketRoute key={profile.id}>
+        {(symbol, selectMarket) => (
+          <App
+            key={symbol}
+            {...{ symbol, selectMarket, profile, controls, language, update }}
+          />
+        )}
+      </MarketRoute>
     )}
   </Account>,
 );

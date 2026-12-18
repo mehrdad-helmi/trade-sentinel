@@ -1,3 +1,4 @@
+import { precision, decimal } from "../src/pairs";
 import { useCopy, useDark } from "./account";
 import { useEffect, useRef, useState } from "react";
 import type { Bar } from "../src/engine";
@@ -8,7 +9,15 @@ import {
   LineStyle,
   type UTCTimestamp,
 } from "lightweight-charts";
-export default function Chart({ bars, level }: { bars: Bar[]; level: number }) {
+export default function Chart({
+  bars,
+  level,
+  base,
+}: {
+  base: string;
+  bars: Bar[];
+  level: number;
+}) {
   const [hover, setHover] = useState<Bar>();
   const current = hover ?? bars.at(-1)!;
   const { lang, t } = useCopy();
@@ -36,6 +45,11 @@ export default function Chart({ bars, level }: { bars: Bar[]; level: number }) {
     const up = "#07967d",
       down = "#e55565";
     const candles = chart.addSeries(CandlestickSeries, {
+      priceFormat: {
+        type: "price",
+        precision: precision(level),
+        minMove: 10 ** -precision(level),
+      },
       upColor: up,
       downColor: down,
       borderVisible: false,
@@ -85,10 +99,10 @@ export default function Chart({ bars, level }: { bars: Bar[]; level: number }) {
   return (
     <>
       <small className="ohlc">
-        {t("chart.o")} {current.open.toFixed(2)} · {t("chart.h")}{" "}
-        {current.high.toFixed(2)} · {t("chart.l")} {current.low.toFixed(2)} ·{" "}
-        {t("chart.c")} {current.close.toFixed(2)} · {t("chart.vol")}{" "}
-        {current.volume.toFixed(4)} ETH
+        {t("chart.o")} {decimal(current.open)} · {t("chart.h")}{" "}
+        {decimal(current.high)} · {t("chart.l")} {decimal(current.low)} ·{" "}
+        {t("chart.c")} {decimal(current.close)} · {t("chart.vol")}{" "}
+        {current.volume.toFixed(4)} {base}
       </small>
       <div dir="ltr" className="plot" ref={ref} />
     </>

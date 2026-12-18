@@ -1,3 +1,4 @@
+import { pair, precision } from "../src/pairs";
 import { useCopy, post } from "./account";
 import { description } from "../src/locale";
 import { useState } from "react";
@@ -16,14 +17,14 @@ export const fmt = (v: number) =>
     ? "—"
     : v.toLocaleString("en-US", {
         minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
+        maximumFractionDigits: precision(v),
       });
 function field(
   name: string,
   title: string,
   value?: number,
   min = 0,
-  max = 1e9,
+  max = Number.MAX_SAFE_INTEGER,
   required = true,
 ) {
   return (
@@ -39,7 +40,15 @@ function field(
     </label>
   );
 }
-export function SettingsPanel({ s, done }: { s: Settings; done: () => void }) {
+export function SettingsPanel({
+  symbol,
+  s,
+  done,
+}: {
+  symbol: string;
+  s: Settings;
+  done: () => void;
+}) {
   const { t, errorText } = useCopy();
   const [active, setActive] = useState(!!s.position),
     [error, setError] = useState("");
@@ -52,6 +61,7 @@ export function SettingsPanel({ s, done }: { s: Settings; done: () => void }) {
           n = (key: string) => Number(form.get(key));
         try {
           await post("settings", {
+            symbol,
             level: n("level"),
             support: n("support"),
             hours: n("hours"),
@@ -95,7 +105,7 @@ export function SettingsPanel({ s, done }: { s: Settings; done: () => void }) {
             />{" "}
             {t("tools.monitorAnOpenPosition")}
           </label>
-          <p>{t("tools.copyTheseNumbersFromETHUSDT")}</p>
+          <p>{t("tools.copyPosition")}</p>
           {active && (
             <div className="form">
               <label>
@@ -108,9 +118,9 @@ export function SettingsPanel({ s, done }: { s: Settings; done: () => void }) {
                   <option value="Long">{t("tools.long")}</option>
                 </select>
               </label>
-              {field("entry", t("tools.entryPriceUSDT"), p?.entry)}
-              {field("size", t("tools.fullSizeETH"), p?.size)}
-              {field("margin", t("tools.marginUSDT"), p?.margin)}
+              {field("entry", t("tools.entryPrice"), p?.entry)}
+              {field("size", t("tools.fullSize"), p?.size)}
+              {field("margin", t("tools.marginAmount"), p?.margin)}
               {field("leverage", t("tools.leverage"), p?.leverage, 1, 125)}
               {field(
                 "liquidation",
@@ -119,7 +129,7 @@ export function SettingsPanel({ s, done }: { s: Settings; done: () => void }) {
               )}
             </div>
           )}
-          <p>{t("tools.useTheFullETHAmountLeverage")}</p>
+          <p>{t("tools.fullSizeHint")}</p>
         </article>
         <article>
           <h3>{t("tools.alertsReports")}</h3>
@@ -227,11 +237,12 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
       <article className="wide">
         <section>
           <h3>
-            {sideText(p.side)} · {p.size} {t("tools.ethAt")} {fmt(p.entry)} ·{" "}
+            {sideText(p.side)} · {p.size} {t("tools.assetAt")} {fmt(p.entry)} ·{" "}
             {p.leverage}×
           </h3>
           <b className={current < 0 ? "bad" : "ok"}>
-            {fmt(current)} USDT · {fmt((100 * current) / p.margin)}
+            {fmt(current)} {pair(d.symbol).quote} ·{" "}
+            {fmt((100 * current) / p.margin)}
             {t("tools.ofMargin")}
           </b>
         </section>
@@ -241,14 +252,14 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
             : (p.side === "Short"
                 ? t("tools.aRiseHurtsYourShortA")
                 : t("tools.aDropHurtsYourLongA")) +
-              t("tools.each10USDTMoveChangesGross") +
+              t("tools.grossChange") +
               fmt(p.size * 10) +
               t("tools.usdt")}
         </p>
         <b className={gap <= d.settings.warning ? "bad" : ""}>
           {fmt(Math.max(0, gap))}
           {t("tools.toEnteredLiquidationAt")} {fmt(p.liquidation)}{" "}
-          {t("tools.margin")} {fmt(p.margin)} USDT
+          {t("tools.margin")} {fmt(p.margin)} {pair(d.symbol).quote}
         </b>
         {gap > 0 && (
           <>
@@ -303,7 +314,13 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
           </h3>
           <p>
             {stageText(d.states[side].stage)} ·{" "}
-            {description(side, d.states[side].stage, d.settings, lang)}{" "}
+            {description(
+              side,
+              d.states[side].stage,
+              d.settings,
+              lang,
+              d.symbol,
+            )}{" "}
             {t("tools.closingNowWouldRealize")} {fmt(current)}{" "}
             {t("tools.usdtBeforeCostsStayingFlatLeaves")}
           </p>
@@ -313,7 +330,7 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
           </p>
           <div className="form">
             {[
-              [t("tools.newMarginUSDT"), budget, setBudget],
+              [t("tools.newMargin"), budget, setBudget],
               [t("tools.futurePrice"), target, setTarget],
               [t("tools.newLiquidationOptional"), liq, setLiq],
             ].map(([label, v, fn]) => (
@@ -346,7 +363,7 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
                 <>
                   {t("tools.newGrossPL")} {fmt(delta)} {t("tools.usdtCombined")}{" "}
                   {fmt(current + delta)} {t("tools.usdtA1AdverseMoveCosts")}{" "}
-                  {fmt(amount * lev * 0.01)} USDT.
+                  {fmt(amount * lev * 0.01)} {pair(d.symbol).quote}.
                 </>
               )}
               <br />
@@ -365,7 +382,7 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
     </>
   );
 }
-export function Backtest() {
+export function Backtest({ symbol }: { symbol: string }) {
   const { t, stamp, errorText, sideText } = useCopy();
   const [result, set] = useState<Result>(),
     [error, fail] = useState(""),
@@ -385,6 +402,7 @@ export function Backtest() {
           try {
             set(
               await post("backtest", {
+                symbol,
                 side: f.get("side"),
                 days: Number(f.get("days")),
                 hold: Number(f.get("hold")),

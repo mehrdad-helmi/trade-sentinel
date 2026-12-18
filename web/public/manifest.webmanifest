@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Trade Sentinel",
-  "short_name": "Sentinel",
-  "description": "Track ETH/USDT on Nobitex, monitor positions and review alerts.",
+  "name": "Chita Trade",
+  "short_name": "Chita Trade",
+  "description": "Track markets on Nobitex, monitor positions and review alerts.",
   "lang": "en",
   "start_url": "/",
   "scope": "/",

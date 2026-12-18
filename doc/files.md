@@ -3,7 +3,10 @@
 | Area | Entry points |
 | --- | --- |
 | HTTP, sockets, polling, user snapshots | `src/server.ts` |
-| Candle fetching and archive | `src/market.ts` |
+| Market catalog, symbols and user state | `src/workspaces.ts`, `src/pairs.ts` |
+| Stream, REST queue, shared feed and archive | `src/transport.ts`, `src/feed.ts`, `src/market.ts` |
+| Analysis worker and frame cache | `src/compute.ts`, `src/worker.ts`, `src/analysis.ts` |
+| Pair picker and browser history | `web/markets.tsx` |
 | Indicators, state transitions, replay and simulation | `src/engine.ts` |
 | Shared types, defaults, validation, levels and P/L | `src/model.ts` |
 | Price and risk checks, bot transport | `src/alerts.ts`, `src/telegram.ts` |

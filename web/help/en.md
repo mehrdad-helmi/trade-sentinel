@@ -1,8 +1,16 @@
-# Trade Sentinel
+# Chita Trade
 
-## What Sentinel does
+## What Chita Trade does
 
-Trade Sentinel watches **ETH/USDT on Nobitex**. The price tells you how many USDT one ETH costs. Sentinel reads public candles. It cannot see your exchange account, place orders, close a position or protect it from liquidation.
+Chita Trade watches **Nobitex markets**. In ETH/USDT the price tells you how many USDT one ETH costs. Chita Trade reads public candles. It cannot see your exchange account, place orders, close a position or protect it from liquidation.
+
+### Choose a market
+
+Tap the pair in the header, type a symbol such as BTC, then select BTC/USDT or BTC/IRT. The first symbol is the asset you measure your position in. Use the second for prices, margin and profit or loss. IRT means tomans (10 rials each). Check the unit before copying a number.
+
+Use **Recently viewed** for up to five other pairs on this device, bookmark a link such as `/market/BTCUSDT`, or use your browser’s Back button. Save edits before switching. Each pair has separate levels, position, price alerts, history and backtests. Language and Telegram belong to your account.
+
+ETH/USDT keeps your existing data and stays monitored. Opening another market previews it. **Save settings** to keep monitoring it in the background. The first load can take time. New listings may lack enough daily candles. If data is unavailable, wait for updates or select another pair.
 
 ### Your first five minutes
 
@@ -21,13 +29,13 @@ The moon or sun changes the theme for this browser. Check the name in the header
 The server checks for new data about ten seconds after each cycle. **Live** means recent data is arriving. **Paused** means the display may be stale. Compare the timestamp with the exchange before relying on a number. The connection retries automatically.
 
 1. Choose **5m, 15m, 1h, 4h or 1d**. Each candle covers that length of time. Start with 4h or 1d for context, then check 1h and 15m for the setup.
-2. Hover or tap a candle. O and C are the opening and closing prices. H and L show its highest and lowest prices. Vol is the amount traded in ETH. The thin wicks show the extremes and the thick body connects open and close.
+2. Hover or tap a candle. O and C are the opening and closing prices. H and L show its highest and lowest prices. Vol is the amount traded in the base asset. The thin wicks show the extremes and the thick body connects open and close.
 3. Turn off **Live candle** to hide the unfinished bar. The headline uses the latest five-minute sample. The last close and indicators use completed bars, so they can differ.
 4. Switch **Long** or **Short** in the setup monitor. The dashed line and percentage change to the selected resistance or support. Both directions keep running.
 
 ### Where price has turned
 
-Support is an area where earlier declines stalled. Resistance is where advances stalled. Sentinel groups nearby hourly highs and lows from the last 160 bars. More pivots mean more past turns, with no guarantee of another. Up to three areas on each side update as the market moves.
+Support is an area where earlier declines stalled. Resistance is where advances stalled. Chita Trade groups nearby hourly highs and lows from the last 160 bars. More pivots mean more past turns, with no guarantee of another. Up to three areas on each side update as the market moves.
 
 ## Settings explained
 
@@ -41,12 +49,12 @@ Support is an area where earlier declines stalled. Resistance is where advances 
 
 ### My position
 
-Enable **Monitor an open position** only if you want position estimates. Copy all six fields from Nobitex and update them after each change. Clearing the checkbox and saving removes the position from Sentinel. Your exchange position stays open.
+Enable **Monitor an open position** only if you want position estimates. Copy all six fields from Nobitex and update them after each change. Clearing the checkbox and saving removes the position from Chita Trade. Your exchange position stays open.
 
 - **Direction** selects Long for exposure to a rise or Short for exposure to a fall. Both market setups still run.
-- **Entry price** is the average opening price in USDT per ETH. This is the break-even price before costs.
-- **Full size** is the entire ETH amount. With 0.2 ETH, a 10 USDT price move changes gross profit or loss by 2 USDT.
-- **Margin** is the collateral in USDT. Sentinel uses it to estimate remaining margin and the percentage gained or lost.
+- **Entry price** is the average opening price per unit of the base asset. This is the break-even price before costs.
+- **Full size** is the entire base asset amount. With 0.2 ETH, a 10 USDT price move changes gross profit or loss by 2 USDT.
+- **Margin** is the collateral in the quote currency. Chita Trade uses it to estimate remaining margin and the percentage gained or lost.
 - **Leverage** is the exchange multiplier (1–125 accepted). Full size already includes it. Do not multiply the size again.
 - **Exchange liquidation price** is the boundary shown by Nobitex, below entry for a long and above entry for a short. Update it if margin changes.
 
@@ -59,9 +67,9 @@ Enable **Monitor an open position** only if you want position estimates. Copy al
 
 ### Strategy levels
 
-**Long resistance** is the ceiling to watch for an upward break. **Short support** is the floor to watch for a downward break. Enter positive USDT prices with support below resistance. The hourly trigger sits about 0.33% beyond each level. The saved levels stay fixed until you edit them.
+**Long resistance** is the ceiling to watch for an upward break. **Short support** is the floor to watch for a downward break. Enter positive prices in the selected quote currency with support below resistance. The hourly trigger sits about 0.33% beyond each level. The saved levels stay fixed until you edit them.
 
-The next three tables describe how the filters behave. The ranges are examples for interpreting your inputs. Sentinel uses your exact number for both directions. Passing a filter alone does not confirm a trade.
+The next three tables describe how the filters behave. The ranges are examples for interpreting your inputs. Chita Trade uses your exact number for both directions. Passing a filter alone does not confirm a trade.
 
 ### Minimum volume × average
 
@@ -119,7 +127,7 @@ In **Settings**, enter resistance above support and save. New accounts start wit
 
 A **long** gains when price rises. A **short** gains when it falls. Margin is the collateral you commit. Leverage increases exposure for a given margin and magnifies both gains and losses.
 
-1. In **Settings**, enable position monitoring. Copy direction, entry price, full ETH size, margin in USDT, leverage and liquidation price from the exchange. Use the full size once. The exchange has already applied leverage.
+1. In **Settings**, enable position monitoring. Copy direction, entry price, full position size, margin in the quote currency, leverage and liquidation price from the exchange. Use the full size once. The exchange has already applied leverage.
 2. Save and return to **Overview**. Gross profit or loss for a long equals (current price − entry) × size. Reverse the sign for a short. Fees and financing can change the final amount.
 3. Open the exit comparison. Compare closing now, recent turning points, entry before costs, the opposite trigger and the warning boundary. Read the change versus now, estimated margin left and distance to liquidation. These are scenarios. No order is sent.
 4. After changing the position, update every affected field. After closing, clear the monitoring checkbox and save. Earlier alerts remain in history.
@@ -168,19 +176,19 @@ This fictional exercise shows how to check an idea without placing a trade. The 
 
 1. Suppose a short of 0.2 ETH opened at 2,000 and price is now 2,050. Gross P/L is −10 USDT. At 2,020 it would be −4. That is a 6 USDT improvement, still a loss. Compare these columns separately.
 2. Suppose resistance is 2,100. An alert at 2,100 tells you to look. A wick at 2,105 is insufficient. The hourly close must exceed 2,107 with adequate body and volume. Check the retest and 15-minute momentum next.
-3. Decide in advance how much additional loss you can bear. With this short, each 10 USDT rise costs another 2 USDT before costs. Check the exchange risk controls even if Sentinel is still Watching.
+3. Decide in advance how much additional loss you can bear. With this short, each 10 USDT rise costs another 2 USDT before costs. Check the exchange risk controls even if Chita Trade is still Watching.
 4. Compare closing and staying flat with the opposite-side simulation. A new long can lose money independently of the short. Test a fall as well as a rise. Increasing leverage to recover a prior loss increases risk.
 5. Record the time, level, reason and condition that would disprove your idea. Later compare with Signal history and Backtest. A completed pattern does not guarantee a profitable outcome.
 
-## Install Sentinel
+## Install Chita Trade
 
 1. Sign in, finish the welcome prompt and open **Overview**. If your browser offers installation, choose **Install** and confirm in the browser. Choose **Maybe later** to pause reminders for a week on this browser.
-2. To try again sooner, open **Settings → Install Trade Sentinel**. If there is no native prompt, check the browser menu for Install app or Add to Home Screen.
-3. On iPhone or iPad, open Sentinel in Safari. Tap **Share**, then **Add to Home Screen**. Enable **Open as Web App** if available and tap **Add**.
-4. Launch Sentinel from its icon. You may need to sign in again. To remove it, use the device or browser’s app removal controls. Your account stays on the server.
+2. To try again sooner, open **Settings → Install Chita Trade**. If there is no native prompt, check the browser menu for Install app or Add to Home Screen.
+3. On iPhone or iPad, open Chita Trade in Safari. Tap **Share**, then **Add to Home Screen**. Enable **Open as Web App** if available and tap **Add**.
+4. Launch Chita Trade from its icon. You may need to sign in again. To remove it, use the device or browser’s app removal controls. Your account stays on the server.
 
 ### When the connection drops
 
 After the first successful online load and setup, you can reopen the guide offline. Reconnect and press **Try again** for the dashboard. The service worker saves public app files only. It never saves positions, account responses or live prices. An already open dashboard can still show the last received values marked as paused.
 
-Installation does not enable background monitoring on your device. Browser notifications still require permission and an open app or tab. Connect Telegram to receive server alerts with Sentinel closed.
+Installation does not enable background monitoring on your device. Browser notifications still require permission and an open app or tab. Connect Telegram to receive server alerts with Chita Trade closed.
