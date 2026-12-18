@@ -40,8 +40,15 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (
     request.mode === "navigate" &&
-    (["/", "/index.html"].includes(url.pathname) ||
-      /^\/market\/[A-Z0-9_]+$/.test(url.pathname))
+    ([
+      "/",
+      "/index.html",
+      "/dashboard",
+      "/help",
+      "/settings",
+      "/notifications",
+    ].includes(url.pathname) ||
+      /^\/market\/[A-Z0-9_]+(?:\/[a-z]+)?$/.test(url.pathname))
   ) {
     event.respondWith(
       fetch(request).catch(
@@ -65,6 +72,12 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil(
     (async () => {
+      const path = event.notification.data;
+      if (
+        typeof path === "string" &&
+        /^\/(dashboard|market\/[A-Z0-9_]+)$/.test(path)
+      )
+        return self.clients.openWindow(path);
       const windows = await self.clients.matchAll({ type: "window" });
       const app = windows.find(
         (client) => new URL(client.url).origin === self.location.origin,

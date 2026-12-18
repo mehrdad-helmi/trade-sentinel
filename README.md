@@ -8,13 +8,21 @@ Open the pair in the header, search for a symbol and select a USDT or IRT market
 
 ETH/USDT stays monitored by default. Opening another pair loads its history. Saving settings keeps that pair monitored after you leave. The server refreshes the active market list every five minutes. Indicators require enough continuous history for all five timeframes.
 
+## Dashboard and monitoring
+
+Star markets to follow them across devices. The dashboard groups positions by quote currency, ranks liquidation proximity and hides incomplete P/L totals. One manually tracked position per pair. Settings provides new-market defaults, Tehran quiet hours, repeat delay and consolidated reports. Inbox stores up to 200 events per user. Browser notifications require an open client. Telegram links use PUBLIC_ORIGIN.
+
+Manual keeps fixed levels. Hybrid adjusts bands and volume to volatility. Adaptive also derives levels from the previous 24 closed hourly bars. Optional quote turnover and trend filters apply to all modes. The bilingual guide explains each control.
+
+System health is disabled by default. Only the authenticated account matching the optional CHITA_ADMIN_ID numeric user ID can open the system panel in Settings or request its metrics. Assign only an existing verified administrator account.
+
 ## Start here
 
-1. **Overview** explains the current move. Open **Settings**, check **Monitor an open position**, and copy direction, entry, full base asset size, margin, leverage and liquidation price from the exchange. Save. Refresh these manually after any change. Never enter exchange credentials.
+1. **Overview** explains the current move. Open **Market → Strategy**, check **Monitor an open position**, and copy direction, entry, full base asset size, margin, leverage and liquidation price from the exchange. Save. Refresh these manually after any change. Never enter exchange credentials.
 2. **What if I close?** compares closing immediately, waiting for recent turning points, the entry price, the opposite setup threshold and your warning boundary. The table uses full base asset size × price change, reversing the sign for shorts. Leverage is already reflected in size. Costs and slippage reduce actual proceeds. Break-even excludes costs.
 3. **Switch direction** models a separate hypothetical trade at the current sampled price. Enter a new margin, leverage, future price and optionally a new liquidation price. Closing an existing position does not require opening another one. Neither action can be executed in this app.
 4. **Technical** retains the chart, OHLCV, long and short checks, raw indicator table and definitions. Hover or tap the chart to inspect a candle. Position details and history are hidden here for screenshots. Configured levels remain visible. This is a display preference, not access control. Browser alerts can still appear.
-5. **Backtest** measures how the saved rules behaved historically. **Settings** controls both strategies, price alerts, the liquidation warning distance and report frequency.
+5. **Backtest** measures how the saved rules behaved historically. **Market → Strategy** controls both strategies, price alerts, the liquidation warning distance and report frequency.
 
 ## Upgrade from 0.4
 
@@ -102,7 +110,7 @@ The dashboard, local API and SQLite contain sensitive values. Use a trusted host
 
 ## Historical simulation
 
-Select a 3, 7 or 14 day lookback, direction, holding period and estimated per-side costs. The server stores up to 21 days of contiguous local 15m and hourly candles and requests older data when available. Coverage may be shorter due to source retention, gaps or the indicator warm-up. Check the actual timestamps. A test starts in Watching and replays closed candles in time order. It enters at the next 15m open after confirmation and exits at the end of the chosen horizon. Trades do not overlap. It assumes 1× exposure, charges estimated fees and slippage on both notionals, compounds completed returns and measures drawdown at exits only. There is no intratrade liquidation, stop, financing or execution model. Small samples and levels selected with hindsight can mislead. Zero completed trades means no performance estimate.
+Select a 1–90 day lookback with a whole-day end offset (90 days combined), direction, holding period and estimated per-side costs. The server stores up to 21 days of contiguous local 15m and hourly candles and requests older data when available. Coverage may be shorter due to source retention, gaps or the indicator warm-up. Check the actual timestamps. A test starts in Watching and replays closed candles in time order. It enters at the next 15m open after confirmation and exits at a stop, target or time limit. Trades do not overlap. It assumes 1× exposure, charges estimated fees and slippage on both notionals, compounds completed returns and measures drawdown at exits only. Opening gaps fill at the open and ambiguous bars stop out first. Liquidation and financing are excluded. The optional final 30% holdout excludes trades crossing its boundary. The last 30 summaries are saved per account for comparison. Small samples and levels selected with hindsight can mislead. Zero completed trades means no performance estimate.
 
 ## Stack
 

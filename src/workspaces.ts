@@ -26,7 +26,7 @@ export function catalog(stats: Record<string, { isClosed?: boolean }>) {
 export function workspaces(db: DatabaseSync) {
   db.exec(`CREATE TABLE IF NOT EXISTS markets(symbol TEXT PRIMARY KEY,active INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS user_markets(uid INTEGER REFERENCES users(id),symbol TEXT REFERENCES markets(symbol),state TEXT,PRIMARY KEY(uid,symbol));
- CREATE TABLE IF NOT EXISTS positions(uid INTEGER,symbol TEXT,data TEXT NOT NULL,PRIMARY KEY(uid,symbol),FOREIGN KEY(uid,symbol) REFERENCES user_markets ON DELETE CASCADE);
+ CREATE TABLE IF NOT EXISTS favorites(uid INTEGER REFERENCES users(id),symbol TEXT REFERENCES markets(symbol),PRIMARY KEY(uid,symbol)); CREATE TABLE IF NOT EXISTS positions(uid INTEGER,symbol TEXT,data TEXT NOT NULL,PRIMARY KEY(uid,symbol),FOREIGN KEY(uid,symbol) REFERENCES user_markets ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS price_alerts(uid INTEGER,symbol TEXT,price REAL,PRIMARY KEY(uid,symbol,price),FOREIGN KEY(uid,symbol) REFERENCES user_markets ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS signals(uid INTEGER,symbol TEXT,data TEXT NOT NULL,PRIMARY KEY(uid,symbol),FOREIGN KEY(uid,symbol) REFERENCES user_markets ON DELETE CASCADE);`);
   const register = db.prepare("INSERT OR IGNORE INTO markets VALUES (?,1)");
@@ -36,6 +36,9 @@ export function workspaces(db: DatabaseSync) {
   );
   const get = db.prepare(
     "SELECT u.state,p.data AS position,h.data AS history FROM user_markets u LEFT JOIN positions p USING(uid,symbol) LEFT JOIN signals h USING(uid,symbol) WHERE u.uid=? AND u.symbol=?",
+  );
+  const brief = db.prepare(
+    "SELECT u.state,p.data AS position FROM user_markets u LEFT JOIN positions p USING(uid,symbol) WHERE u.uid=? AND u.symbol=?",
   );
   const prices = db.prepare(
     "SELECT price FROM price_alerts WHERE uid=? AND symbol=? ORDER BY rowid",
@@ -111,14 +114,14 @@ export function workspaces(db: DatabaseSync) {
     monitored: () =>
       db
         .prepare(
-          "SELECT DISTINCT symbol FROM user_markets JOIN markets USING(symbol) WHERE active=1 AND (symbol=? OR json_extract(state,'$.custom')=1)",
+          "SELECT DISTINCT symbol FROM user_markets JOIN markets USING(symbol) WHERE active=1 AND (symbol=? OR EXISTS (SELECT 1 FROM favorites f WHERE f.uid=user_markets.uid AND f.symbol=user_markets.symbol) OR json_extract(state,'$.custom')=1)",
         )
         .all(initialPair)
         .map((row) => String(row.symbol)),
     subscribers: (symbol: string) =>
       db
         .prepare(
-          "SELECT uid FROM user_markets WHERE symbol=? AND (symbol=? OR json_extract(state,'$.custom')=1)",
+          "SELECT uid FROM user_markets WHERE symbol=? AND (symbol=? OR EXISTS (SELECT 1 FROM favorites f WHERE f.uid=user_markets.uid AND f.symbol=user_markets.symbol) OR json_extract(state,'$.custom')=1)",
         )
         .all(symbol, initialPair)
         .map((row) => Number(row.uid)),
@@ -127,8 +130,8 @@ export function workspaces(db: DatabaseSync) {
         .prepare("SELECT uid FROM user_markets WHERE symbol=?")
         .all(symbol)
         .map((row) => Number(row.uid)),
-    read(uid: number, symbol: string): Workspace | undefined {
-      const row = get.get(uid, symbol);
+    read(uid: number, symbol: string, history = true): Workspace | undefined {
+      const row = (history ? get : brief).get(uid, symbol);
       if (!row?.state) return;
       const state = JSON.parse(String(row.state));
       state.settings.position = JSON.parse(String(row.position ?? "null"));

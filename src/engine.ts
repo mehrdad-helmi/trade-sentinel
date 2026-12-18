@@ -1,3 +1,5 @@
+import { turnover } from "./model.ts";
+import { strategy } from "./model.ts";
 import {
   sign,
   levels,
@@ -5,6 +7,7 @@ import {
   type Options,
   type Side,
   type Result,
+  type Simulation,
 } from "./model.ts";
 import ta from "technicalindicators";
 export const periods = {
@@ -139,11 +142,17 @@ export type Stage =
 export type State = {
   stage: Stage;
   started?: number;
+  locked?: Options;
   floor?: number;
   peak?: number;
   base?: number;
 };
-export type Event = { stage: Stage; time: number; price: number };
+export type Event = {
+  options?: Options;
+  stage: Stage;
+  time: number;
+  price: number;
+};
 export function rules(level: number) {
   if (!Number.isFinite(level) || level <= 0) throw Error("Check LEVEL");
   return {
@@ -225,17 +234,7 @@ export function replay(
   opts: Options = defaults(level),
   metric = (frame: Frame, rows: Bar[]) => indicators(rows, periods[frame]),
 ) {
-  const limits = levels(opts, side);
-  const r =
-      side === "Long"
-        ? rules(level)
-        : {
-            level: -limits.level,
-            trigger: -limits.trigger,
-            low: -limits.high,
-            stop: -limits.stop,
-          },
-    events: Event[] = [];
+  const events: Event[] = [];
   const closed = (f: Frame) => h[f].filter((b) => b.time + periods[f] <= now);
   const jobs = (["1h", "15m"] as const)
     .flatMap((f) => {
@@ -247,15 +246,28 @@ export function replay(
     .sort((a, b) => a.time - b.time);
   let state = initial;
   for (const { f, c, i, arr, time } of jobs) {
-    const bars = arr.slice(0, i + 1);
+    const bars = arr.slice(Math.max(0, i - 359), i + 1);
     if (f === "15m" && state.stage !== "Breakout" && state.stage !== "Retest")
       continue;
     // Mirror price and momentum for shorts so pivot and timing rules stay identical.
     const m = metric(f, bars.slice(-360));
     const recent = bars.slice(-3);
+    const active = state.stage === "Breakout" || state.stage === "Retest";
+    const config =
+      active && state.locked ? state.locked : strategy(opts, bars.slice(0, -1));
+    const limits = levels(config, side);
+    const r =
+      side === "Long"
+        ? limits
+        : {
+            level: -limits.level,
+            trigger: -limits.trigger,
+            low: -limits.high,
+            stop: -limits.stop,
+          };
     const next =
       side === "Long"
-        ? evaluate(state, recent, f, m, r, opts)
+        ? evaluate(state, recent, f, m, r, config)
         : evaluate(
             state,
             recent.map((b) => ({
@@ -274,10 +286,27 @@ export function replay(
               divergence: m.bullish,
             },
             r,
-            opts,
+            config,
           );
+    if (next.stage === "Breakout" && !active) {
+      if ((config.liquidity ?? 0) > turnover(bars)) continue;
+      if (config.alignment && sign(side) * (m.ema20 - m.ema50) <= 0) continue;
+      if (config.mode && config.mode !== "Manual") next.locked = config;
+    } else if (
+      active &&
+      state.locked &&
+      (next.stage === "Breakout" ||
+        next.stage === "Retest" ||
+        next.stage === "Confirmed")
+    )
+      next.locked = state.locked;
     if (next.stage !== state.stage)
-      events.push({ stage: next.stage, time, price: c.close });
+      events.push({
+        stage: next.stage,
+        time,
+        price: c.close,
+        ...(config.mode && config.mode !== "Manual" ? { options: config } : {}),
+      });
     state = next;
   }
   return { state, events };
@@ -290,6 +319,7 @@ export function backtest(
   cost: number,
   opts: Options,
   side: Side,
+  sim: Simulation = { stop: 0, target: 0, split: false },
 ): Result {
   const start = Math.max(
     end - days * 86400,
@@ -306,7 +336,11 @@ export function backtest(
     h["1h"][0].time > start - 60 * 3600
   )
     throw Error("Insufficient continuous history");
+  const splitAt = sim.split
+    ? start + Math.floor(((end - start) * 0.7) / 900) * 900
+    : undefined;
   const { events } = replay(h, end, opts.level, undefined, start, side, opts);
+  const curve = [100];
   const signals = events.filter((e) => e.stage === "Confirmed");
   const trades: Result["trades"] = [];
   let equity = 1,
@@ -316,19 +350,55 @@ export function backtest(
   for (const e of signals) {
     if (e.time < free) continue;
     const i = bars.findIndex((b) => b.time === e.time);
-    const exitBar = bars[i + hold * 4 - 1];
-    if (i < 0 || !exitBar) continue;
-    const entry = bars[i].open,
-      exit = exitBar.close;
+    if (i < 0) continue;
+    const entry = bars[i].open;
+    const outcome = simulateExit(
+      bars.slice(i, i + hold * 4),
+      hold * 4,
+      entry,
+      side,
+      sim,
+    );
+    if (!outcome) continue;
+    const { exit, time, reason } = outcome;
+    if (splitAt && e.time < splitAt && time > splitAt) continue;
     const net =
       sign(side) * (exit / entry - 1) * 100 - cost * (1 + exit / entry);
-    trades.push({ time: e.time, entry, exit, net });
-    free = exitBar.time + 900;
+    trades.push({
+      time: e.time,
+      entry,
+      exit,
+      net,
+      reason,
+      level: levels(e.options ?? opts, side).level,
+    });
+    free = time;
     equity *= Math.max(0, 1 + net / 100);
+    curve.push(equity * 100);
     peak = Math.max(peak, equity);
     drawdown = Math.max(drawdown, 100 * (1 - equity / peak));
   }
+  const gains = trades.filter((x) => x.net > 0),
+    losses = trades.filter((x) => x.net < 0);
+  const sum = (rows: typeof trades) => rows.reduce((n, x) => n + x.net, 0);
+  const factor = losses.length ? sum(gains) / -sum(losses) : null;
   return {
+    curve,
+    splitAt,
+    sample:
+      splitAt && trades.some((t) => t.time >= splitAt)
+        ? 100 *
+          (trades
+            .filter((t) => t.time >= splitAt)
+            .reduce((v, t) => v * Math.max(0, 1 + t.net / 100), 1) -
+            1)
+        : undefined,
+    average: sum(trades) / (trades.length || 1),
+    factor,
+    reward:
+      factor !== null && gains.length
+        ? (factor * losses.length) / gains.length
+        : null,
     side,
     start,
     end,
@@ -340,4 +410,30 @@ export function backtest(
     total: 100 * (equity - 1),
     drawdown,
   };
+}
+
+export function simulateExit(
+  bars: Bar[],
+  count: number,
+  entry: number,
+  side: Side,
+  sim: Simulation,
+) {
+  const d = sign(side),
+    stop = entry * (1 - (d * sim.stop) / 100),
+    target = entry * (1 + (d * sim.target) / 100);
+  for (const [i, b] of bars.entries()) {
+    const time = b.time + 900;
+    // A gap fills at the open. When intrabar order is unknown, assume stop first.
+    if (sim.stop && d * (b.open - stop) <= 0)
+      return { exit: b.open, time, reason: "stop" } as const;
+    if (sim.target && d * (b.open - target) >= 0)
+      return { exit: b.open, time, reason: "target" } as const;
+    if (sim.stop && d * ((d === 1 ? b.low : b.high) - stop) <= 0)
+      return { exit: stop, time, reason: "stop" } as const;
+    if (sim.target && d * ((d === 1 ? b.high : b.low) - target) >= 0)
+      return { exit: target, time, reason: "target" } as const;
+    if (i === count - 1)
+      return { exit: b.close, time, reason: "time" } as const;
+  }
 }

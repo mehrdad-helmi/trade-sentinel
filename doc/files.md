@@ -18,3 +18,5 @@
 | Welcome, guide rendering and content | `web/help.tsx`, `web/helpTable.ts`, `web/help/*.md` |
 | Regression tests | `test/*.test.ts` |
 | Install prompt, icons, manifest and offline shell | `web/install.tsx`, `web/public/`, `web/build.mjs`, `web/sw.js` |
+| Portfolio, watchlist, notification inbox and saved runs | `src/portfolio.ts`, `src/center.ts`, `web/portfolio.tsx` |
+| Sparklines and equity curve | `web/line.tsx` |

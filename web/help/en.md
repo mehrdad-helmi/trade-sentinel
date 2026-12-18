@@ -15,7 +15,7 @@ ETH/USDT keeps your existing data and stays monitored. Opening another market pr
 ### Your first five minutes
 
 1. Open **Overview** and check Live and the Tehran timestamp. Read the short explanation, then compare the long and short setups.
-2. Open **Settings** to review the two price levels, enter a position if you have one and save your alerts. You can use every market tool without a position.
+2. Open **Market → Strategy** to review the two price levels, enter a position if you have one and save your alerts. You can use every market tool without a position.
 3. Use **Technical** for the underlying numbers and **Backtest** to replay your saved rules. Return here through **Help** at any time.
 
 ### Your account
@@ -36,6 +36,32 @@ The server checks for new data about ten seconds after each cycle. **Live** mean
 ### Where price has turned
 
 Support is an area where earlier declines stalled. Resistance is where advances stalled. Chita Trade groups nearby hourly highs and lows from the last 160 bars. More pivots mean more past turns, with no guarantee of another. Up to three areas on each side update as the market moves.
+
+## Dashboard and watchlist
+
+Open **Market**, choose a pair and tap the star beside it. In **Dashboard** each starred card shows the latest sampled price, the last 24 hourly closes, levels and long and short stages. Tap the pair to open it. The picker lists open positions first, followed by other favorites, recent pairs and remaining markets. Removing the star stops watchlist tracking. ETH/USDT and pairs with saved settings stay monitored.
+
+1. Open **Market → Strategy**. Enter the full position details and save. Repeat for another pair. You can track one open position per pair. Update or clear it manually after changes on Nobitex.
+2. Open **Dashboard**. Positions closest to the liquidation price appear first. Distance uses the current sampled price. A negative distance means the sample passed your entered boundary. Check the exchange directly.
+3. Read committed margin and unrealized profit or loss separately for USDT and IRT. The percentage divides estimated profit by committed margin. If any price is stale, the affected currency’s total profit is hidden. Active price levels count configured crossing levels on live pairs.
+4. Check **Levels and alerts** and **Latest notifications**. On a phone use the bottom bar to switch sections.
+
+## Inbox and delivery
+
+Use **Inbox** to filter the latest 200 events by market, category, priority or unread status. Tap a market to open it. Mark individual messages read or unread. **Mark all as read** applies to the whole inbox. **Market → Alerts** shows this pair’s events. Reconstructed historical signals stay in Signal history.
+
+In **Settings**, enter quiet hours in Tehran time. For example, 23 to 7 silences ordinary delivery overnight. Equal hours disable quiet time. Liquidation alerts bypass quiet hours. Repeat delay suppresses repeat delivery of the same event title on a pair for the specified minutes. Zero allows repeats. Identical events at the same time are recorded once.
+
+Use **Market → Strategy** to mute a pair, including liquidation delivery. Inbox records remain. In **Settings** choose a combined report every 1, 4 or 24 hours, or Off. It includes monitored, unmuted markets. Opening a browser alert takes you to its market. Keep a tab or installed app open for browser alerts. Telegram market links require the public site URL.
+
+## Choosing a strategy
+
+**Settings** supplies defaults for newly initialized markets. **Market → Strategy** overrides them for one pair. Presets load volume, body and deadline together. Flexible allows more candidates. Strict demands stronger candles and a shorter deadline. Review the numbers and save.
+
+- **Manual** uses your fixed levels and the percentages described below.
+- **Hybrid** keeps your levels and adjusts the width around them. The band is one quarter of the previous 24 hours’ average true range, with a floor of 0.1% of the previous close and a cap of 40% of support. Breakout requires one band, retest uses both sides, and invalidation uses two bands in the opposite direction.
+- **Adaptive** also replaces your levels with the highest high and lowest low of the preceding 24 closed hourly candles. Both variable modes raise the volume multiple by up to 50% as volatility rises. Pending setups retain their original thresholds.
+- **Minimum hourly turnover** uses average close times volume over the previous 20 hourly bars in the quote currency. Zero disables it. **Trend agreement** requires the hourly EMA 20 above EMA 50 for longs or below it for shorts, alongside the existing 15-minute confirmation checks.
 
 ## Settings explained
 
@@ -112,7 +138,7 @@ For a 10:00 breakout and a 12-hour window, 21:45 is the last eligible 15-minute 
 
 ## Set levels and follow a setup
 
-In **Settings**, enter resistance above support and save. New accounts start with nearby hourly turning points, or a 2% offset where none is found. Your saved levels stay fixed. Review them when the automatic areas move. Editing strategy rules rebuilds recent history silently.
+In **Market → Strategy**, enter resistance above support and save. New accounts start with nearby hourly turning points, or a 2% offset where none is found. Your saved levels stay fixed. Review them when the automatic areas move. Editing strategy rules rebuilds recent history silently.
 
 1. **Watching** waits for a new hourly close more than about 0.33% above resistance for a long or below support for a short. A wick alone does not count.
 2. **Breakout** requires a candle in that direction. Default minimum volume is 1.5 times the previous 20 bars’ average. Minimum body is 60% of the high-to-low range. Raising either filter reduces qualifying moves.
@@ -127,7 +153,7 @@ In **Settings**, enter resistance above support and save. New accounts start wit
 
 A **long** gains when price rises. A **short** gains when it falls. Margin is the collateral you commit. Leverage increases exposure for a given margin and magnifies both gains and losses.
 
-1. In **Settings**, enable position monitoring. Copy direction, entry price, full position size, margin in the quote currency, leverage and liquidation price from the exchange. Use the full size once. The exchange has already applied leverage.
+1. In **Market → Strategy**, enable position monitoring. Copy direction, entry price, full position size, margin in the quote currency, leverage and liquidation price from the exchange. Use the full size once. The exchange has already applied leverage.
 2. Save and return to **Overview**. Gross profit or loss for a long equals (current price − entry) × size. Reverse the sign for a short. Fees and financing can change the final amount.
 3. Open the exit comparison. Compare closing now, recent turning points, entry before costs, the opposite trigger and the warning boundary. Read the change versus now, estimated margin left and distance to liquidation. These are scenarios. No order is sent.
 4. After changing the position, update every affected field. After closing, clear the monitoring checkbox and save. Earlier alerts remain in history.
@@ -138,7 +164,7 @@ Enter new margin, leverage, a future price and optionally the new liquidation pr
 
 ## Alerts and Telegram
 
-1. In **Settings**, enter up to 20 prices separated by commas. Save. A crossing in either direction between successive samples can trigger a notice. Remove a price and save to stop tracking it.
+1. In **Market → Strategy**, enter up to 20 prices separated by commas. Save. A crossing in either direction between successive samples can trigger a notice. Remove a price and save to stop tracking it.
 2. Set the liquidation warning percentage. For example, 5% warns when the distance to the entered boundary falls to 5% of the sampled price or less. Reaching the boundary can trigger another warning. Always check the exchange reference price.
 3. Choose a market summary interval or Off. Enable startup messages if you want a Telegram notice when the server restarts.
 4. Select **Connect Telegram**, open the personal link and tap **Start** in a private chat within five minutes. Keep the link private. Renew or cancel an unused link if needed. Verify the last digits in Settings and send a test. Disconnect before switching chats. One chat belongs to one account.
@@ -163,12 +189,22 @@ Open **Technical** and select an interval in the table to inspect its chart. Use
 
 A backtest asks how your current rules would have behaved on earlier candles. It does not replay your personal position.
 
-1. Save your levels and filters. In **Backtest** choose long or short, 3, 7 or 14 days, hours to hold and estimated fees plus slippage per side. Slippage is the difference between expected and executed price.
+1. Save your levels and filters. In **Backtest** choose long or short, 1–90 days, hours to hold and estimated fees plus slippage per side. Slippage is the difference between expected and executed price.
 2. Run the test and check actual coverage. Gaps and indicator warm-up can shorten it. Try fewer days if history is insufficient.
-3. Compare confirmations with completed trades. The model enters at the next 15-minute open after confirmation and exits after the holding period. It avoids overlapping trades and deducts costs on entry and exit.
+3. Compare confirmations with completed trades. The model enters at the next 15-minute open after confirmation and exits on the first stop or target, or at the time limit. It avoids overlapping trades and deducts costs on entry and exit.
 4. Review individual trades, profitable percentage, compounded return and largest decline between exits. Zero completed trades gives no estimate. Change one input at a time and compare the same dates.
 
-The simulation uses 1× exposure. It misses losses inside a trade, liquidation, stops and financing. A small sample or levels chosen after seeing the results can be misleading.
+Set the end offset to zero for the latest closed bar. For the week before last use 7 days and an offset of 7. Their sum cannot exceed 90 days. Fees and slippage are percentages per side. Test a mode or change filters without changing live rules. Turnover and trend filters come from your saved strategy.
+
+Stops and targets are percentage moves from entry. Zero disables either one. A gap through a threshold fills at the opening price. If both are touched within a candle, the stop wins. Simulation assumes 1× exposure and excludes liquidation and funding.
+
+**Out-of-sample** reserves the final 30% of time. Choose your settings before looking at that result. Trades spanning the boundary are excluded. The main return covers both segments. A dash means insufficient data. Repeated tuning on the final segment makes it less useful as an independent check.
+
+**Compare saved runs** lists your last 30 test summaries across all markets. Expand filters to inspect assumptions. Remove a row to delete it. Compare matching time periods. The curve begins at 100 and moves at trade exits. Mean return is the average net percentage. Profit factor divides gross winning returns by absolute losing returns after costs. Average win/loss compares their average sizes. Without losses the ratios are undefined.
+
+### System health for administrators
+
+Under **Settings**, review CPU, memory, database size and data freshness. Received traffic is the decoded public feed payload. Request, rate limit, missing history and failed Telegram alert counters cover this process lifetime. A disconnected stream can fall back to REST. Check stale market counts before relying on alerts.
 
 ## Trading walkthrough
 

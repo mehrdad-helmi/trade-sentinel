@@ -15,15 +15,15 @@ export function MarketRoute({
   const [symbol, set] = useState(route);
   useEffect(() => {
     function pop() {
-      set(route());
+      if (location.pathname.startsWith("/market/")) set(route());
     }
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, []);
   function select(s: string) {
-    if (s === symbol) return;
     window.history.pushState(null, "", "/market/" + s);
     set(s);
+    window.dispatchEvent(new PopStateEvent("popstate"));
   }
   return (
     <MarketContext.Provider value={symbol}>
@@ -34,11 +34,15 @@ export function MarketRoute({
 export function MarketPicker({
   symbol,
   markets,
+  favorites,
+  positions,
   select,
   uid,
 }: {
   symbol: string;
   markets: string[];
+  favorites: string[];
+  positions: string[];
   select: (s: string) => void;
   uid: number;
 }) {
@@ -61,11 +65,16 @@ export function MarketPicker({
     setRecent(next);
   }, [key, symbol, markets]);
   const term = query.toUpperCase().replace(/\s|\//g, "");
+  const held = term ? [] : positions.filter((s) => markets.includes(s));
+  const starred = term
+    ? []
+    : favorites.filter((s) => markets.includes(s) && !held.includes(s));
+  const grouped = new Set([...held, ...starred]);
   const previous = recent.filter(
-    (s) => markets.includes(s) && s !== symbol && !term,
+    (s) => markets.includes(s) && s !== symbol && !term && !grouped.has(s),
   );
   const matches = markets
-    .filter((s) => s.includes(term) && !previous.includes(s))
+    .filter((s) => s.includes(term) && !grouped.has(s) && !previous.includes(s))
     .sort((a, b) => Number(b.startsWith(term)) - Number(a.startsWith(term)));
   function row(s: string) {
     const { base, quote } = pair(s);
@@ -138,6 +147,18 @@ export function MarketPicker({
         </div>
         {open && (
           <div className="pair-list" key={term}>
+            {!!held.length && (
+              <>
+                <h3>{t("positions")}</h3>
+                {held.map(row)}
+              </>
+            )}
+            {!!starred.length && (
+              <>
+                <h3>{t("watchlist")}</h3>
+                {starred.map(row)}
+              </>
+            )}
             {!!previous.length && (
               <>
                 <h3>{t("market.recent")}</h3>
@@ -146,7 +167,7 @@ export function MarketPicker({
             )}
             <h3>{t("market.all")}</h3>
             {matches.map(row)}
-            {!matches.length && <p>{t("market.empty")}</p>}
+            {!!term && !matches.length && <p>{t("market.empty")}</p>}
           </div>
         )}
       </dialog>

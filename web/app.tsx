@@ -1,3 +1,10 @@
+import { Board, Favorite, Inbox, Preferences, usePortfolio } from "./portfolio";
+import { effective, turnover } from "../src/model";
+import {
+  LayoutDashboard,
+  ChartNoAxesCombined,
+  SlidersHorizontal,
+} from "lucide-react";
 import { MarketPicker, MarketRoute } from "./markets";
 import { pair } from "../src/pairs";
 import { Install } from "./install";
@@ -156,7 +163,7 @@ function Technical({
 }
 function Setup({ d, side }: { d: Dashboard; side: Side }) {
   const { t, lang, sideText, stageText, stamp } = useCopy();
-  const s = d.settings,
+  const s = effective(d.settings, d.states[side], d.bars["1h"]),
     r = levels(s, side),
     state = d.states[side],
     h = d.metrics["1h"],
@@ -202,6 +209,20 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
       !(up ? q.divergence : q.bullish),
     ],
   ];
+  if (s.alignment)
+    checks.push([
+      t("alignment"),
+      fmt(h.ema20) + " / " + fmt(h.ema50),
+      k * (h.ema20 - h.ema50) > 0,
+    ]);
+  if (s.liquidity) {
+    const value = turnover(d.bars["1h"]);
+    checks.push([
+      t("liquidity"),
+      fmt(value) + " / " + fmt(s.liquidity),
+      value >= s.liquidity,
+    ]);
+  }
   return (
     <>
       <div className="stage">
@@ -302,7 +323,7 @@ function Market({
   const f = d.forming[frame],
     bars = d.bars[frame],
     m = d.metrics[frame],
-    r = levels(d.settings, side);
+    r = levels(effective(d.settings, d.states[side], d.bars["1h"]), side);
   const delta = 100 * (d.price / r.level - 1);
   return (
     <>
@@ -337,7 +358,7 @@ function Market({
               {description(
                 dir,
                 d.states[dir].stage,
-                d.settings,
+                effective(d.settings, d.states[dir], d.bars["1h"]),
                 lang,
                 d.symbol,
               )}
@@ -475,7 +496,13 @@ function Market({
                   {sideText(x)} · {stageText(d.states[x].stage)}
                 </b>
                 <br />
-                {description(x, d.states[x].stage, d.settings, lang, d.symbol)}
+                {description(
+                  x,
+                  d.states[x].stage,
+                  effective(d.settings, d.states[x], d.bars["1h"]),
+                  lang,
+                  d.symbol,
+                )}
               </p>
             ))}
             <p>{t("app.personalPositionAndAlertHistoryAre")}</p>
@@ -491,9 +518,25 @@ const pages = [
   "Overview",
   "Technical",
   "Backtest",
+  "Alerts",
+  "Strategy",
+] as const;
+const globalPages = [
+  "Dashboard",
+  "Overview",
+  "Notifications",
   "Settings",
   "Help",
 ] as const;
+type Page = (typeof pages)[number] | (typeof globalPages)[number];
+function routePage(): Page {
+  const parts = location.pathname.split("/");
+  return (
+    (parts[1] === "market"
+      ? pages.find((p) => p.toLowerCase() === parts[3])
+      : globalPages.find((p) => p.toLowerCase() === parts[1])) ?? "Overview"
+  );
+}
 function App({
   profile,
   symbol,
@@ -513,8 +556,27 @@ function App({
   const [markets, setMarkets] = useState<string[]>([]);
   const [unavailable, fail] = useState(false);
   const preference = "alerts." + profile.id;
-  const [page, go] = useState<(typeof pages)[number]>("Overview"),
-    [d, set] = useState<Dashboard>(),
+  const { data, change, failed, refresh } = usePortfolio(profile.id);
+  const [page, setPage] = useState<Page>(routePage);
+  const marketPage = pages.some((p) => p === page);
+  function go(next: Page) {
+    const path = pages.some((p) => p === next)
+      ? "/market/" +
+        symbol +
+        (next === "Overview" ? "" : "/" + next.toLowerCase())
+      : "/" + next.toLowerCase();
+    if (location.pathname !== path) window.history.pushState(null, "", path);
+    if (next === "Dashboard" || next === "Notifications" || next === "Alerts")
+      void refresh();
+    setPage(next);
+    window.scrollTo(0, 0);
+  }
+  useEffect(() => {
+    const pop = () => setPage(routePage());
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, []);
+  const [d, set] = useState<Dashboard>(),
     [online, connect] = useState(false),
     [now, clock] = useState(Date.now() / 1000),
     [alerts, enable] = useState(
@@ -561,15 +623,23 @@ function App({
         update(v.profile);
       })
       .on("alert", (n: Notice & { symbol: string }) => {
+        void refresh();
         if (
           localStorage[preference] === "on" &&
           window.Notification?.permission === "granted"
         )
-          void notify(pair(n.symbol).label + " · " + n.title, {
-            icon: "/icon-192.png",
-            body: fmt(n.price) + " " + pair(n.symbol).quote + " · " + n.body,
-            tag: preference + n.symbol + n.title + n.time,
-          });
+          void notify(
+            (n.symbol ? pair(n.symbol).label + " · " : "") + n.title,
+            {
+              data: n.symbol ? "/market/" + n.symbol : "/dashboard",
+              icon: "/icon-192.png",
+              body:
+                (n.symbol
+                  ? fmt(n.price) + " " + pair(n.symbol).quote + " · "
+                  : "") + n.body,
+              tag: preference + n.symbol + n.title + n.time,
+            },
+          );
       });
     const timer = setInterval(() => clock(Date.now() / 1000), 5000);
     return () => {
@@ -601,8 +671,21 @@ function App({
             uid={profile.id}
             symbol={symbol}
             markets={markets}
+            favorites={
+              data?.rows.filter((r) => r.star).map((r) => r.symbol) ?? []
+            }
+            positions={
+              data?.rows.filter((r) => r.position).map((r) => r.symbol) ?? []
+            }
             select={selectMarket}
           />
+          {data && (
+            <Favorite
+              symbol={symbol}
+              on={!!data.rows.find((r) => r.symbol === symbol)?.star}
+              change={change}
+            />
+          )}
           <span className="spacer" />
           <small className={live ? "ok" : "bad"}>
             ●{" "}
@@ -620,29 +703,61 @@ function App({
         </nav>
       </header>
       <main>
-        <div className="tabs">
-          {pages.map((x, i) => {
+        <div className="global-nav">
+          {globalPages.map((x, i) => {
             const Icon = [
-              Activity,
-              ChartCandlestick,
-              HistoryIcon,
+              LayoutDashboard,
+              ChartNoAxesCombined,
+              Bell,
               Settings,
               BookOpen,
             ][i];
+            const selected = page === x || (marketPage && x === "Overview");
+            const count = data?.messages.filter((m) => !m.read).length;
             return (
               <button
                 key={x}
-                aria-current={x === page ? "page" : undefined}
-                className={x === page ? "selected" : ""}
+                className={selected ? "selected" : ""}
+                aria-current={selected ? "page" : undefined}
                 onClick={() => go(x)}
               >
-                <Icon size={16} />
-                {t(`page.${x}`)}
+                <Icon size={17} />
+                {t(x === "Overview" ? "market" : `page.${x}`)}
+                {x === "Notifications" && !!count && <sup>{count}</sup>}
               </button>
             );
           })}
         </div>
-        {unavailable && (
+        {failed && (
+          <p role="alert" className="bad">
+            {t("account.requestFailedPleaseRetry")}
+          </p>
+        )}
+        {marketPage && (
+          <div className="tabs">
+            {pages.map((x, i) => {
+              const Icon = [
+                Activity,
+                ChartCandlestick,
+                HistoryIcon,
+                Bell,
+                SlidersHorizontal,
+              ][i];
+              return (
+                <button
+                  key={x}
+                  aria-current={x === page ? "page" : undefined}
+                  className={x === page ? "selected" : ""}
+                  onClick={() => go(x)}
+                >
+                  <Icon size={16} />
+                  {t(`page.${x}`)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {marketPage && unavailable && (
           <p role="alert" className="bad">
             {t("market.unavailable")}{" "}
             <button onClick={() => location.reload()}>
@@ -650,10 +765,10 @@ function App({
             </button>
           </p>
         )}
-        {pair(symbol).quote === "IRT" && page !== "Help" && (
+        {pair(symbol).quote === "IRT" && marketPage && (
           <p>{t("market.unit")}</p>
         )}
-        {!unavailable && !live && page !== "Help" && (
+        {!unavailable && !live && marketPage && (
           <p className="bad">
             {d?.bars
               ? t("app.showingLastKnownValues")
@@ -672,24 +787,54 @@ function App({
             {d && <Telegram d={d} />}
           </article>
         )}
+        {page === "Settings" && data && (
+          <Preferences data={data} change={change} />
+        )}
+        {page === "Dashboard" && data && (
+          <Board
+            data={data}
+            select={selectMarket}
+            change={change}
+            inbox={() => go("Notifications")}
+          />
+        )}
+        {(page === "Notifications" || page === "Alerts") && data && (
+          <Inbox
+            key={page}
+            current={page === "Alerts" ? symbol : undefined}
+            data={data}
+            select={selectMarket}
+            change={change}
+          />
+        )}
+        {page === "Alerts" && (
+          <button className="primary" onClick={() => go("Strategy")}>
+            {t("tools.alertsReports")}
+          </button>
+        )}
         {page === "Help" ? (
           <Help />
         ) : (
+          marketPage &&
+          page !== "Alerts" &&
           !unavailable &&
           d &&
-          (page === "Settings" && d.settings ? (
+          (page === "Strategy" && d.settings ? (
             <SettingsPanel
               symbol={symbol}
               s={d.settings ?? defaults(0)}
-              done={() => go("Overview")}
+              done={() => {
+                void refresh();
+                go("Overview");
+              }}
             />
           ) : page === "Backtest" ? (
-            <Backtest symbol={symbol} />
+            <Backtest symbol={symbol} settings={d.settings} />
           ) : d.settings && d.bars && d.asOf > 0 ? (
             <Market
               d={d}
               technical={page === "Technical"}
-              configure={() => go("Settings")}
+              configure={() => go("Strategy")}
             />
           ) : (
             <p>{t("market.warm")}</p>

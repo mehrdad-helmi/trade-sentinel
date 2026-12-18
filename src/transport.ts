@@ -2,6 +2,7 @@ import { validSymbol } from "./pairs.ts";
 import { parse, type Bar } from "./engine.ts";
 
 // One bounded queue for discovery, history warm-up, recovery and backtests.
+export const traffic = { calls: 0, mb: 0, stream: 0, limited: 0 };
 let queue = Promise.resolve(),
   next = 0,
   pending = 0,
@@ -14,8 +15,10 @@ export async function request(url: URL) {
     if (delay > 30000) throw Error("Market cooldown");
     if (delay > 0) await new Promise((r) => setTimeout(r, delay));
     next = Date.now() + 1100;
+    traffic.calls++;
     const res = await fetch(url, { signal: AbortSignal.timeout(8500) });
     if (res.status === 429) {
+      traffic.limited++;
       const wait = Number(res.headers.get("retry-after"));
       next =
         Date.now() +
@@ -27,7 +30,9 @@ export async function request(url: URL) {
     }
     if (!res.ok) throw Error("Nobitex HTTP " + res.status);
     failures = 0;
-    return res.json();
+    const raw = await res.text();
+    traffic.mb += Buffer.byteLength(raw) / 1048576;
+    return JSON.parse(raw);
   });
   queue = run
     .then(
@@ -92,6 +97,7 @@ export function stream(onBar: (s: string, b: Bar) => void) {
     ws.onopen = () => send({ connect: {} });
     ws.onmessage = (e) => {
       timeout();
+      traffic.mb += Buffer.byteLength(String(e.data)) / 1048576;
       for (const line of String(e.data).split("\n")) {
         if (!line) continue;
         try {
@@ -99,6 +105,7 @@ export function stream(onBar: (s: string, b: Bar) => void) {
           if (!Object.keys(msg).length) ws.send("{}");
           else if (msg.connect) {
             ready = true;
+            traffic.stream = 1;
             attempt = 0;
             sync();
           } else if (msg.error && ready)
@@ -121,6 +128,7 @@ export function stream(onBar: (s: string, b: Bar) => void) {
       clearTimeout(watch);
       socket = undefined;
       ready = false;
+      traffic.stream = 0;
       subscribed.clear();
       if (!stopped)
         retry = setTimeout(

@@ -1,7 +1,10 @@
+import { Line } from "./line";
+import { modes, presets, effective } from "../src/model";
+import type { Saved } from "../src/portfolio";
 import { pair, precision } from "../src/pairs";
 import { useCopy, post } from "./account";
 import { description } from "../src/locale";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   type Settings,
   type Dashboard,
@@ -62,6 +65,10 @@ export function SettingsPanel({
         try {
           await post("settings", {
             symbol,
+            mode: form.get("mode"),
+            muted: form.has("muted"),
+            alignment: form.has("alignment"),
+            liquidity: n("liquidity"),
             level: n("level"),
             support: n("support"),
             hours: n("hours"),
@@ -166,10 +173,24 @@ export function SettingsPanel({
             <input name="startup" type="checkbox" defaultChecked={s.startup} />{" "}
             {t("tools.sendTelegramOnStartup")}
           </label>
+          <label className="inline">
+            <input name="muted" type="checkbox" defaultChecked={s.muted} />
+            {t("mute")}
+          </label>
           <p>{t("tools.yourLinkedChatReceivesAlertsWithout")}</p>
         </article>
         <article className="wide">
           <h3>{t("tools.strategySettings")}</h3>
+          <Config settings={s} />
+          {field("liquidity", t("liquidity"), s.liquidity ?? 0)}
+          <label className="inline">
+            <input
+              type="checkbox"
+              name="alignment"
+              defaultChecked={s.alignment}
+            />
+            {t("alignment")}
+          </label>
           <p>{t("tools.resistanceIsTheCeilingBuyersNeed")}</p>
           <div className="form">
             {field("level", t("tools.longResistance"), s.level || undefined)}
@@ -205,7 +226,7 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
   const current = pnl(p, d.price),
     gap = distance(p, d.price);
   const side = p.side === "Short" ? "Long" : "Short",
-    r = levels(d.settings, side);
+    r = levels(effective(d.settings, d.states[side], d.bars["1h"]), side);
   const favorable = p.side === "Short" ? d.zones.below : d.zones.above;
   const rows = [
     { name: t("tools.closeNow"), v: d.price },
@@ -317,7 +338,7 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
             {description(
               side,
               d.states[side].stage,
-              d.settings,
+              effective(d.settings, d.states[side], d.bars["1h"]),
               lang,
               d.symbol,
             )}{" "}
@@ -382,8 +403,72 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
     </>
   );
 }
-export function Backtest({ symbol }: { symbol: string }) {
+function Config({ settings }: { settings: Settings }) {
+  const { t } = useCopy();
+  const [mode, set] = useState(settings.mode ?? "Manual");
+  return (
+    <>
+      <div className="form">
+        <label>
+          {t("mode")}
+          <select
+            name="mode"
+            value={mode}
+            onChange={(e) => set(e.target.value as typeof mode)}
+          >
+            {modes.map((m) => (
+              <option key={m} value={m}>
+                {t(m)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("preset")}
+          <select
+            defaultValue=""
+            onChange={(e) => {
+              const form = e.target.form!;
+              const preset =
+                presets[e.target.value as keyof typeof presets] ?? settings;
+              for (const key of ["volume", "body", "hours"] as const)
+                (form.elements.namedItem(key) as HTMLInputElement).value =
+                  String(preset[key]);
+            }}
+          >
+            <option value="">{t("custom")}</option>
+            {(["Balanced", "Strict", "Flexible"] as const).map((x) => (
+              <option value={x} key={x}>
+                {t(x)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p>{t(`hint.${mode}`)}</p>
+    </>
+  );
+}
+export function Backtest({
+  symbol,
+  settings,
+}: {
+  symbol: string;
+  settings: Settings;
+}) {
   const { t, stamp, errorText, sideText } = useCopy();
+  const [runs, save] = useState<Saved[]>([]);
+  const load = () =>
+    fetch("/api/results")
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then(save)
+      .catch(() => fail("requestFailed"));
+  useEffect(() => {
+    void load();
+  }, []);
   const [result, set] = useState<Result>(),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
@@ -391,61 +476,80 @@ export function Backtest({ symbol }: { symbol: string }) {
     <article>
       <h3>{t("tools.historicalTest")}</h3>
       <p>{t("tools.replayYourSavedRulesOnClosed")}</p>
-      <form
-        onChange={() => set(undefined)}
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          wait(true);
-          fail("");
-          set(undefined);
-          try {
-            set(
-              await post("backtest", {
-                symbol,
-                side: f.get("side"),
-                days: Number(f.get("days")),
-                hold: Number(f.get("hold")),
-                cost: Number(f.get("cost")),
-              }),
-            );
-          } catch (e) {
-            fail((e as Error).message);
-          } finally {
-            wait(false);
-          }
-        }}
-      >
-        <fieldset disabled={busy} className="form">
-          <label>
-            {t("tools.direction")}
-            <select name="side">
-              <option value="Long">{t("tools.long")}</option>
-              <option value="Short">{t("tools.short")}</option>
-            </select>
-          </label>
-          <label>
-            {t("tools.daysRequested")}
-            <select name="days">
-              <option>3</option>
-              <option>7</option>
-              <option>14</option>
-            </select>
-          </label>
-          <label>
-            {t("tools.hoursHeld")}
-            <select name="hold" defaultValue="4">
-              {[1, 4, 8, 12, 24].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
-          {field("cost", t("tools.feesSlippagePerSide"), 0.2, 0, 5)}
-          <button className="primary">
-            {busy ? t("tools.replaying") : t("tools.runTest")}
-          </button>
-        </fieldset>
-      </form>
+      {settings && (
+        <form
+          onChange={() => set(undefined)}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            wait(true);
+            fail("");
+            set(undefined);
+            try {
+              set(
+                await post("backtest", {
+                  symbol,
+                  side: f.get("side"),
+                  days: Number(f.get("days")),
+                  hold: Number(f.get("hold")),
+                  cost: Number(f.get("cost")) + Number(f.get("slippage")),
+                  mode: f.get("mode"),
+                  hours: Number(f.get("hours")),
+                  volume: Number(f.get("volume")),
+                  body: Number(f.get("body")),
+                  offset: Number(f.get("offset")),
+                  target: Number(f.get("target")),
+                  stop: Number(f.get("stop")),
+                  split: f.has("split"),
+                }),
+              );
+            } catch (e) {
+              fail((e as Error).message);
+            } finally {
+              void load();
+              wait(false);
+            }
+          }}
+        >
+          <fieldset disabled={busy} className="form">
+            <label>
+              {t("tools.direction")}
+              <select name="side">
+                <option value="Long">{t("tools.long")}</option>
+                <option value="Short">{t("tools.short")}</option>
+              </select>
+            </label>
+            {field("days", t("tools.daysRequested"), 7, 1, 90)}
+            {field("offset", t("offset"), 0, 0, 89)}
+            <label>
+              {t("tools.hoursHeld")}
+              <select name="hold" defaultValue="4">
+                {[1, 4, 8, 12, 24].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            {field("cost", t("fees"), 0.15, 0, 5)}
+            {field("slippage", t("slippage"), 0.05, 0, 5)}
+            {field("stop", t("stop"), 0, 0, 99)}
+            {field("target", t("target"), 0, 0, 99)}
+            <div className="wide">
+              <Config settings={settings} />
+            </div>
+            {field("volume", t("volume"), settings.volume, 0.1, 20)}
+            {field("body", t("body"), settings.body, 0, 100)}
+            {field("hours", t("hours"), settings.hours, 1, 48)}
+            <label className="inline">
+              <input name="split" type="checkbox" />
+              {t("split")}
+            </label>
+            <p className="wide">{t("simulationHint")}</p>
+            <button className="primary">
+              {busy ? t("tools.replaying") : t("tools.runTest")}
+            </button>
+          </fieldset>
+        </form>
+      )}
       {error && <p className="bad">{errorText(error)}</p>}
       {result && (
         <>
@@ -469,23 +573,45 @@ export function Backtest({ symbol }: { symbol: string }) {
                 {t("tools.largestDeclineBetweenClosedTrades")}{" "}
                 {fmt(result.drawdown)}%
               </div>
+              <p>
+                {t("average")} {fmt(result.average)}% · {t("factor")}{" "}
+                {result.factor === null ? "—" : fmt(result.factor)} ·{" "}
+                {t("reward")}{" "}
+                {result.reward === null ? "—" : fmt(result.reward)}
+              </p>
+              {result.splitAt && (
+                <p>
+                  {t("sample")} · {stamp(result.splitAt)} ·{" "}
+                  {result.trades.some((v) => v.time >= result.splitAt!)
+                    ? fmt(result.sample!) + "%"
+                    : "—"}
+                </p>
+              )}
+              <small>
+                {t("curve")} · 100 → {fmt(result.curve.at(-1)!)}
+              </small>
+              <Line big values={result.curve} />
               <div className="scroll">
                 <table>
                   <thead>
                     <tr>
                       <th>{t("tools.opened")}</th>
+                      <th>{t("chart.level")}</th>
+                      <th>{t("reason")}</th>
                       <th>{t("tools.entry")}</th>
                       <th>{t("tools.exit")}</th>
                       <th>{t("tools.returnAfterCosts")}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {result.trades.map((t) => (
-                      <tr key={t.time}>
-                        <td>{stamp(t.time)}</td>
-                        <td>{fmt(t.entry)}</td>
-                        <td>{fmt(t.exit)}</td>
-                        <td>{fmt(t.net)}%</td>
+                    {result.trades.map((trade) => (
+                      <tr key={trade.time}>
+                        <td>{stamp(trade.time)}</td>
+                        <td>{fmt(trade.level)}</td>
+                        <td>{t(trade.reason)}</td>
+                        <td>{fmt(trade.entry)}</td>
+                        <td>{fmt(trade.exit)}</td>
+                        <td>{fmt(trade.net)}%</td>
                       </tr>
                     ))}
                   </tbody>
@@ -495,7 +621,92 @@ export function Backtest({ symbol }: { symbol: string }) {
           )}
         </>
       )}
-      <p>{t("tools.smallSamplesCanMisleadFixedLevels")}</p>
+      <p>{t("limitations")}</p>
+      <h3>{t("compare")}</h3>
+      <p>{t("historyHint")}</p>
+      {runs.length > 0 && (
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                {(
+                  [
+                    "market",
+                    "mode",
+                    "range",
+                    "tools.completedTrades",
+                    "wins",
+                    "return",
+                    "drawdown",
+                    "sample",
+                    "average",
+                    "factor",
+                    "reward",
+                    "config",
+                  ] as const
+                ).map((k) => (
+                  <th key={k}>{t(k)}</th>
+                ))}
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    {pair(r.symbol).label} ·{" "}
+                    {t(r.side === "Long" ? "Long" : "Short")}
+                  </td>
+                  <td>{t(r.config.mode ?? "Manual")}</td>
+                  <td>
+                    {stamp(r.start)} – {stamp(r.end)}
+                  </td>
+                  <td>{r.count}</td>
+                  <td>{r.winRate === null ? "—" : fmt(r.winRate) + "%"}</td>
+                  <td>{r.count ? fmt(r.total) + "%" : "—"}</td>
+                  <td>{r.count ? fmt(r.drawdown) + "%" : "—"}</td>
+                  <td>{r.sample === undefined ? "—" : fmt(r.sample) + "%"}</td>
+                  <td>{r.count ? fmt(r.average) + "%" : "—"}</td>
+                  <td>{r.factor == null ? "—" : fmt(r.factor)}</td>
+                  <td>{r.reward == null ? "—" : fmt(r.reward)}</td>
+                  <td>
+                    <details>
+                      <summary>
+                        {r.config.volume}× · {r.config.body}% · {r.config.hours}
+                        h
+                      </summary>
+                      {t("tools.hoursHeld")} {r.hold} ·{" "}
+                      {t("tools.feesSlippagePerSide")} {fmt(r.cost)}%<br />
+                      {t("stop")} {r.stop} · {t("target")} {r.target}
+                      <br />
+                      {t("app.support")} {fmt(r.config.support)} ·{" "}
+                      {t("app.resistance")} {fmt(r.config.level)}
+                      <br />
+                      {t("liquidity", { quote: pair(r.symbol).quote })}{" "}
+                      {r.config.liquidity ?? 0} · {t("alignment")}{" "}
+                      {r.config.alignment ? "✓" : "—"}
+                    </details>
+                  </td>
+                  <td>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await post("remove-result", { id: r.id });
+                          await load();
+                        } catch {
+                          fail("requestFailed");
+                        }
+                      }}
+                    >
+                      {t("remove")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </article>
   );
 }

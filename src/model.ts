@@ -9,7 +9,18 @@ export type Position = {
   leverage: number;
   liquidation: number;
 };
+export const modes = ["Manual", "Adaptive", "Hybrid"] as const;
+export type Mode = (typeof modes)[number];
+export const presets = {
+  Balanced: { volume: 1.5, body: 60, hours: 12 },
+  Strict: { volume: 2, body: 70, hours: 6 },
+  Flexible: { volume: 1.2, body: 50, hours: 24 },
+};
 export type Options = {
+  mode?: Mode;
+  band?: number;
+  liquidity?: number;
+  alignment?: boolean;
   level: number;
   support: number;
   volume: number;
@@ -17,6 +28,7 @@ export type Options = {
   hours: number;
 };
 export type Settings = Options & {
+  muted?: boolean;
   prices: number[];
   warning: number;
   summary: number;
@@ -40,6 +52,10 @@ export function validate(s: Settings): Settings {
     Number.isFinite(x) && x >= min && x <= max;
   if (
     !s ||
+    (s.mode !== undefined && !modes.includes(s.mode)) ||
+    (s.liquidity !== undefined && !between(s.liquidity, 0)) ||
+    (s.alignment !== undefined && typeof s.alignment !== "boolean") ||
+    (s.muted !== undefined && typeof s.muted !== "boolean") ||
     !between(s.level) ||
     !between(s.support) ||
     s.support >= s.level ||
@@ -69,6 +85,10 @@ export function validate(s: Settings): Settings {
       "Enter all six position fields. Liquidation must be above a short entry or below a long entry.",
     );
   return {
+    mode: s.mode ?? "Manual",
+    liquidity: s.liquidity ?? 0,
+    alignment: s.alignment ?? false,
+    muted: s.muted ?? false,
     level: s.level,
     support: s.support,
     volume: s.volume,
@@ -96,6 +116,14 @@ export const distance = (p: Position, price: number) =>
 export const levels = (s: Options, side: Side) => {
   const level = side === "Long" ? s.level : s.support,
     d = sign(side);
+  if (s.band)
+    return {
+      level,
+      trigger: level + d * s.band,
+      stop: level - d * 2 * s.band,
+      low: level - s.band,
+      high: level + s.band,
+    };
   return {
     level,
     trigger: (level * (300 + d)) / 300,
@@ -131,7 +159,9 @@ export function zones(bars: Bar[], price: number, atr: number) {
   };
 }
 export type Zones = ReturnType<typeof zones>;
+export type Category = "risk" | "price" | "signal" | "report";
 export type Notice = {
+  category?: Category;
   time: number;
   title: string;
   body: string;
@@ -158,13 +188,76 @@ export type Dashboard = {
   showHelp: boolean;
   history: Notice[];
 };
+export type Simulation = { stop: number; target: number; split: boolean };
 export type Result = {
+  splitAt?: number;
+  sample?: number;
+  average: number;
+  factor: number | null;
+  reward: number | null;
+  curve: number[];
+
   side: Side;
   start: number;
   end: number;
   count: number;
-  trades: { time: number; entry: number; exit: number; net: number }[];
+  trades: {
+    time: number;
+    entry: number;
+    exit: number;
+    net: number;
+    reason: "stop" | "target" | "time";
+    level: number;
+  }[];
   winRate: number | null;
   total: number;
   drawdown: number;
 };
+// Calculate thresholds from the 24 hours preceding the candidate candle.
+// Freeze the setup through confirmation so a retest cannot move its own level.
+export function strategy(opts: Options, prior: Bar[]): Options {
+  const { level, support, body, hours, volume, mode, alignment, liquidity } =
+    opts;
+  const base = {
+    level,
+    support,
+    body,
+    hours,
+    volume,
+    mode,
+    alignment,
+    liquidity,
+  };
+  if (!mode || mode === "Manual" || prior.length < 25) return base;
+  const mean = (x: number[]) => x.reduce((n, v) => n + v, 0) / x.length;
+  const window = prior.slice(-25);
+  const atr = mean(
+    window
+      .slice(1)
+      .map(
+        (b, i) =>
+          Math.max(b.high, window[i].close) - Math.min(b.low, window[i].close),
+      ),
+  );
+  const dynamic = mode === "Adaptive";
+  const top = dynamic ? Math.max(...window.slice(1).map((b) => b.high)) : level;
+  const bottom = dynamic
+    ? Math.min(...window.slice(1).map((b) => b.low))
+    : support;
+  const close = window.at(-1)!.close;
+  return {
+    ...base,
+    level: top,
+    support: bottom,
+    band: Math.min(bottom * 0.4, Math.max(close * 0.001, atr * 0.25)),
+    volume: +(volume * Math.min(1.5, 1 + (atr / close) * 5)).toFixed(2),
+  };
+}
+export function effective(opts: Options, state: State, hourly: Bar[]) {
+  return state.locked ?? strategy(opts, hourly.slice(0, -1));
+}
+
+export function turnover(bars: Bar[]) {
+  const rows = bars.slice(-21, -1);
+  return rows.reduce((v, r) => v + r.volume * r.close, 0) / (rows.length || 1);
+}

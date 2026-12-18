@@ -1,3 +1,9 @@
+import { quiet } from "./portfolio.ts";
+import { statSync } from "node:fs";
+import { center } from "./center.ts";
+import type { Row, Prefs } from "./portfolio.ts";
+import { traffic } from "./transport.ts";
+import { effective, modes, pnl, type Mode, type Options } from "./model.ts";
 import { frames } from "./market.ts";
 import { i18n, isLanguage, type Language } from "./i18n.ts";
 import "reflect-metadata";
@@ -27,7 +33,7 @@ import {
   type Notice,
   type Dashboard,
 } from "./model.ts";
-import { changes } from "./alerts.ts";
+import { changes, crossingsByType } from "./alerts.ts";
 import { archive, extend } from "./market.ts";
 import { workspaces, catalog, type Workspace } from "./workspaces.ts";
 import { initialPair, pair, decimal, validSymbol } from "./pairs.ts";
@@ -130,8 +136,170 @@ api.get("/market/:symbol", async (req, res) => {
     return res.code(404).send();
   return res.type("text/html; charset=utf-8").send(shell);
 });
+for (const path of [
+  "/dashboard",
+  "/settings",
+  "/help",
+  "/notifications",
+  "/market/:symbol/:tab",
+])
+  api.get(path, async (req, res) =>
+    res.type("text/html; charset=utf-8").send(shell),
+  );
 api.get("/api/markets", async () => ({ symbols: available }));
 const bot = telegramBot(TELEGRAM_TOKEN, users, push);
+const hub = center(db);
+const admin = (uid: number) => String(uid) === process.env.CHITA_ADMIN_ID;
+function rows(uid: number): Row[] {
+  return hub.list(uid).map((r) => {
+    const symbol = String(r.symbol),
+      w = store.read(uid, symbol, false),
+      s = w?.settings,
+      m = markets.get(symbol);
+    const live =
+      r.active &&
+      m?.status === "Live" &&
+      w &&
+      clock() - w.asOf < 45 &&
+      clock() - w.asOf >= 0;
+    const current = (side: Side) =>
+      s && w && m?.bars ? effective(s, w.states[side], m.bars["1h"]) : s;
+    return {
+      symbol,
+      star: !!r.star,
+      active: !!r.active,
+      asOf: w?.asOf ?? 0,
+      price: live ? m.price : undefined,
+      series: live ? (m.bars?.["1h"].slice(-24).map((b) => b.close) ?? []) : [],
+      prices: s?.prices ?? [],
+      position: s?.position,
+      warning: s?.warning ?? 5,
+      long: w?.states.Long.stage,
+      short: w?.states.Short.stage,
+      support: current("Short")?.support,
+      level: current("Long")?.level,
+      muted: s?.muted,
+    };
+  });
+}
+api.get("/api/portfolio", async (req) => {
+  const uid = who(req);
+  return {
+    uid,
+    rows: rows(uid),
+    messages: hub.messages(uid, users.profile(uid).language),
+    prefs: hub.prefs(uid),
+    admin: admin(uid),
+  };
+});
+api.post("/api/favorite", async (req, res) => {
+  const { symbol, on } = (req.body ?? {}) as { symbol: string; on: boolean };
+  if (
+    !validSymbol(symbol) ||
+    typeof on !== "boolean" ||
+    (on && !available.includes(symbol))
+  )
+    return res.code(400).send({ error: "market" });
+  hub.favorite(who(req), symbol, on);
+  if (on) schedule(symbol);
+  return { ok: true };
+});
+api.post("/api/preferences", async (req, res) =>
+  hub.save(who(req), req.body as Prefs, clock())
+    ? { ok: true }
+    : res.code(400).send({ error: "invalidSettings" }),
+);
+api.post("/api/read", async (req, res) => {
+  const { id, seen } = (req.body ?? {}) as { id: number; seen: boolean };
+  if (!Number.isSafeInteger(id) || id < 0 || typeof seen !== "boolean")
+    return res.code(400).send({ error: "invalidSettings" });
+  hub.read(who(req), id, seen);
+  return { ok: true };
+});
+api.get("/api/results", async (req) => hub.saved(who(req)));
+api.post("/api/remove-result", async (req, res) => {
+  const id = (req.body as { id?: number })?.id;
+  if (!id || !Number.isSafeInteger(id))
+    return res.code(400).send({ error: "invalidTest" });
+  hub.remove(who(req), id);
+  return { ok: true };
+});
+let failed = 0,
+  analysisMs = 0,
+  gaps = 0;
+let cpuStart = process.cpuUsage(),
+  wall = performance.now(),
+  usage = 0;
+api.get("/api/system", async (req, res) => {
+  if (!admin(who(req))) return res.code(403).send({ error: "origin" });
+  const elapsed = performance.now() - wall;
+  if (elapsed > 500) {
+    const diff = process.cpuUsage(cpuStart);
+    usage = (diff.user + diff.system) / (elapsed * 10);
+    wall = performance.now();
+    cpuStart = process.cpuUsage();
+  }
+  return {
+    ...traffic,
+    cpu: usage,
+    ram: process.memoryUsage().rss / 1048576,
+    db: statSync("data/monitor.sqlite").size / 1048576,
+    analysisMs,
+    gaps,
+    failed,
+    stale: needed().filter(
+      (s) =>
+        !markets.get(s)?.asOf ||
+        clock() - markets.get(s)!.asOf! >= 45 ||
+        markets.get(s)?.status !== "Live",
+    ).length,
+    tracked: needed().length,
+  };
+});
+function send(uid: number, text: string) {
+  if (bot.info(uid).telegram)
+    void bot.send(uid, text).then((ok) => {
+      if (!ok) failed++;
+    });
+}
+function reports() {
+  for (const uid of hub.due(clock())) {
+    const list = rows(uid).filter((r) => !r.muted);
+    if (!list.length) continue;
+
+    const render = (lang: Language) => {
+      const { t } = i18n(lang);
+      return {
+        title: t("digest"),
+        body: list
+          .map(
+            (r) =>
+              pair(r.symbol).label +
+              " · " +
+              (r.price
+                ? decimal(r.price) +
+                  (r.position
+                    ? " · " +
+                      t("profit") +
+                      " " +
+                      decimal(pnl(r.position, r.price))
+                    : "")
+                : t("app.paused")),
+          )
+          .join("\n")
+          .slice(0, 3500),
+      };
+    };
+    dispatch(uid, "", {
+      ...render("en"),
+      fa: render("fa"),
+      price: 0,
+      time: clock(),
+      category: "report",
+    });
+  }
+}
+
 function snapshot(uid: number, symbol: string) {
   const profile = users.profile(uid),
     work = store.read(uid, symbol);
@@ -253,7 +421,16 @@ api.post("/api/settings", async (req, res) => {
   try {
     const settings = validate(req.body as Settings);
     const changed = (
-      ["level", "support", "hours", "volume", "body"] as const
+      [
+        "level",
+        "support",
+        "hours",
+        "volume",
+        "body",
+        "mode",
+        "alignment",
+        "liquidity",
+      ] as const
     ).some((k) => settings[k] !== work.settings[k]);
     const riskChanged =
       JSON.stringify(settings.position) !==
@@ -283,6 +460,25 @@ api.post("/api/backtest", async (req, res) => {
     market = markets.get(symbol);
   if (!market) return res.code(409).send({ error: "waiting" });
   if (!work) return res.code(409).send({ error: "waiting" });
+  const {
+    mode = work.settings.mode ?? "Manual",
+    stop = 0,
+    target = 0,
+    split = false,
+    offset = 0,
+    volume = work.settings.volume,
+    body = work.settings.body,
+    hours = work.settings.hours,
+  } = (req.body ?? {}) as {
+    mode: Mode;
+    stop: number;
+    target: number;
+    split: boolean;
+    offset: number;
+    volume: number;
+    body: number;
+    hours: number;
+  };
   const { days, hold, cost, side } = (req.body ?? {}) as {
     days: number;
     hold: number;
@@ -290,7 +486,22 @@ api.post("/api/backtest", async (req, res) => {
     side: Side;
   };
   if (
-    ![3, 7, 14].includes(days) ||
+    !Number.isInteger(days) ||
+    days < 1 ||
+    days > 90 ||
+    !Number.isInteger(offset) ||
+    offset < 0 ||
+    offset + days > 90 ||
+    !modes.includes(mode) ||
+    typeof split !== "boolean" ||
+    ![stop, target].every((x) => Number.isFinite(x) && x >= 0 && x < 100) ||
+    ![volume, body, hours].every(Number.isFinite) ||
+    volume < 0.1 ||
+    volume > 20 ||
+    body < 0 ||
+    body > 100 ||
+    hours < 1 ||
+    hours > 48 ||
     ![1, 4, 8, 12, 24].includes(hold) ||
     !Number.isFinite(cost) ||
     cost < 0 ||
@@ -298,19 +509,65 @@ api.post("/api/backtest", async (req, res) => {
     !directions.includes(side)
   )
     return res.code(400).send({ error: "invalidTest" });
-  if (testing || !market.bars || market.status !== "Live" || !work.asOf)
+  if (
+    testing ||
+    !market.asOf ||
+    clock() - market.asOf >= 45 ||
+    !market.bars ||
+    market.status !== "Live" ||
+    !work.asOf
+  )
     return res.code(409).send({ error: "waiting" });
   testing = true;
   try {
-    const settings = work.settings,
-      end = market.bars["15m"].at(-1)!.time + 900;
+    const { support, level, alignment, liquidity } = work.settings;
+    const settings: Options = {
+      mode,
+      volume,
+      hours,
+      body,
+      level,
+      support,
+      alignment,
+      liquidity,
+    };
+    const end = market.bars["15m"].at(-1)!.time + 900 - offset * 86400;
     const h = await extend(
       journal.read(market.bars, symbol),
       end,
       days,
       symbol,
     );
-    return await cpu.test(h, end, days, hold, cost, settings, side);
+    const result = await cpu.test(h, end, days, hold, cost, settings, side, {
+      stop,
+      target,
+      split,
+    });
+    const { start, total, drawdown, winRate, sample, average, factor, reward } =
+      result;
+    hub.saveTest(who(req), {
+      time: clock(),
+      symbol,
+      side,
+      days,
+      hold,
+      cost,
+      config: settings,
+      start,
+      end,
+      total,
+      drawdown,
+      winRate,
+      stop,
+      target,
+      split,
+      count: result.trades.length,
+      sample,
+      average,
+      factor,
+      reward,
+    });
+    return result;
   } catch (e) {
     return res.code(502).send({
       error: "noHistory",
@@ -320,19 +577,33 @@ api.post("/api/backtest", async (req, res) => {
   }
 });
 function dispatch(uid: number, symbol: string, n: Notice) {
+  if (
+    !hub.record(
+      uid,
+      symbol,
+      n,
+      !!symbol && !!store.read(uid, symbol)?.settings.muted,
+    )
+  )
+    return;
   const lang = users.profile(uid).language,
     v = localize(n, lang);
   for (const client of io.sockets.sockets.values())
     if (client.data.uid === uid && users.verify(client.data.key) === uid)
       client.emit("alert", { ...v, symbol });
-  void bot.send(
+  send(
     uid,
     [
-      pair(symbol).label + " · " + decimal(n.price),
+      symbol ? pair(symbol).label + " · " + decimal(n.price) : "",
       v.title,
       v.body,
       new Date(n.time * 1000).toISOString(),
-    ].join("\n"),
+      PUBLIC_ORIGIN
+        ? PUBLIC_ORIGIN + (symbol ? "/market/" + symbol : "/dashboard")
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
   );
 }
 function crossings(
@@ -343,11 +614,12 @@ function crossings(
   fa: string,
 ) {
   const names = changes(work.settings, price, work.price, work.resetRisk, "fa");
-  return changes(work.settings, price, work.price, work.resetRisk).map(
-    (title, i) => ({
+  return crossingsByType(work.settings, price, work.price, work.resetRisk).map(
+    ({ title, category }, i) => ({
       time,
       price,
       title,
+      category,
       body,
       fa: { title: names[i], body: fa },
     }),
@@ -379,7 +651,7 @@ function evaluateUser(
         return {
           title: t(side) + " · " + t(e.stage),
           body:
-            description(side, e.stage, s, lang, symbol) +
+            description(side, e.stage, e.options ?? s, lang, symbol) +
             " " +
             t(`alert.${side}`),
         };
@@ -409,7 +681,8 @@ function evaluateUser(
           }),
       };
     };
-    const n = {
+    const n: Notice = {
+      category: "report",
       time: now,
       price,
       ...report("en", context),
@@ -488,7 +761,7 @@ function schedule(symbol: string) {
     })
     .finally(() => {
       running.delete(symbol);
-      if (!stopping) for (const uid of store.ids(symbol)) push(uid, symbol);
+      if (!stopping) for (const uid of participants(symbol)) push(uid, symbol);
     });
 }
 function participants(symbol: string) {
@@ -528,6 +801,11 @@ async function update(symbol: string) {
         );
         items.forEach((item) => dispatch(uid, symbol, item));
       }
+    if (
+      batch.problem instanceof Error &&
+      /gap|incomplete|stale/i.test(batch.problem.message)
+    )
+      gaps++;
     throw batch.problem;
   }
   const { bars, forming } = batch;
@@ -548,13 +826,19 @@ async function update(symbol: string) {
   const initial = seed && zones(bars["1h"], price, seed.metrics["1h"].atr);
   if (initial)
     for (const [i, entry] of strategies.entries())
-      if (!existing[i])
+      if (!existing[i]) {
+        const { mode, hours, volume, body } = hub.prefs(entry.uid);
         entry.settings = {
           ...defaults(
             +(initial.above[0]?.value ?? price * 1.02).toPrecision(9),
           ),
+          mode,
+          hours,
+          volume,
+          body,
           support: +(initial.below[0]?.value ?? price * 0.98).toPrecision(9),
         };
+      }
   const cached = markets.get(symbol);
   const unchanged =
     cached?.metrics &&
@@ -563,6 +847,7 @@ async function update(symbol: string) {
     bars["1h"].at(-1)!.time + 3600,
     bars["15m"].at(-1)!.time + 900,
   );
+  const started = performance.now();
   const { metrics, results } =
     unchanged && strategies.every((s) => s.asOf >= boundary && s.asOf <= now)
       ? {
@@ -577,6 +862,7 @@ async function update(symbol: string) {
       : await cpu.analyze({ symbol, bars, now, strategies });
   if (stopping || !available.includes(symbol)) return;
   if (clock() - now >= 45) throw Error("Stale cycle");
+  if (!unchanged) analysisMs = performance.now() - started;
   const areas = initial ?? zones(bars["1h"], price, metrics["1h"].atr);
   markets.set(symbol, {
     price,
@@ -585,6 +871,7 @@ async function update(symbol: string) {
     zones: areas,
     forming,
     status: "Live",
+    asOf: now,
   });
   for (const [i, analysis] of results.entries()) {
     const { uid } = analysis;
@@ -602,6 +889,7 @@ async function update(symbol: string) {
   }
 }
 function tick() {
+  reports();
   const symbols = needed();
   data.watch(symbols);
   for (const key of markets.keys())
@@ -621,7 +909,8 @@ for (const uid of store.ids(initialPair))
           store.read(uid, symbol)?.settings.startup,
       )
   )
-    void bot.send(uid, i18n(users.profile(uid).language).t("bot.start"));
+    !quiet(hub.prefs(uid), clock()) &&
+      send(uid, i18n(users.profile(uid).language).t("bot.start"));
 tick();
 const catalogTimer = setInterval(discover, 300000),
   timer = setInterval(tick, 10000);
