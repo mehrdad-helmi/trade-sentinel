@@ -1,15 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-cd /opt/trade-sentinel
-repo=ghcr.io/mehrdad-helmi/trade-sentinel
-exec 9>/run/sentinel-release.lock
+# Only the installed, root-owned entry point selects the target. No SSH input
+# or environment variable can redirect staging credentials to production.
+case "$(realpath "$0")" in
+	/opt/trade-sentinel-staging/deploy.sh)
+		cd /opt/trade-sentinel-staging
+		origin=https://staging.chita.pro
+		compose=(docker compose -f compose.staging.yaml)
+		exec 9>/run/sentinel-staging-release.lock ;;
+	/usr/local/sbin/sentinel-deploy|/opt/trade-sentinel/deploy.sh)
+		cd /opt/trade-sentinel
+		origin=https://chita.pro
+		compose=(docker compose -f compose.production.yaml)
+		exec 9>/run/sentinel-release.lock ;;
+	*) exit 2 ;;
+esac
+repo=ghcr.io/mehrdad-helmi/${PWD##*/}
 flock -w 60 9
-compose=(docker compose -f compose.production.yaml)
 verify() {
 	local rev=$1
 	for _ in {1..10}; do
-		if curl -fsS --max-time 6 "https://chita.pro/healthz?check=$RANDOM" |
+		if curl -fsS --max-time 6 "$origin/healthz?check=$RANDOM" |
 			jq -e --arg rev "$rev" '.ok == true and .revision == $rev' >/dev/null; then
 			return 0
 		fi

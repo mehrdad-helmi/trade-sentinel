@@ -5,6 +5,7 @@ data
 .env.*
 !.env.example
 !.env.production.example
+!.env.staging.example
 *.sqlite*
 *.db
 backups/

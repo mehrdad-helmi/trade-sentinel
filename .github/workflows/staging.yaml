@@ -1,0 +1,103 @@
+name: Staging
+on:
+  push:
+    branches: [staging]
+
+permissions: {}
+concurrency:
+  group: trade-sentinel-staging
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/mehrdad-helmi/trade-sentinel-staging
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm install -g pnpm@10.28.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc
+      - run: pnpm test
+      - run: pnpm build
+      - name: Validate deployment files
+        run: |
+          for f in ops/*.sh; do bash -n "$f"; done
+          cp .env.staging.example .env.staging
+          SENTINEL_IMAGE="$IMAGE:$GITHUB_SHA" docker compose -f compose.staging.yaml config -q
+          docker compose config -q
+      - name: Build and publish the commit once
+        id: publish
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          ref="$IMAGE:$GITHUB_SHA"
+          if ! docker buildx imagetools inspect "$ref" >/dev/null 2>inspect.err; then
+            grep -Eiq 'not found|manifest unknown|404' inspect.err || { cat inspect.err; exit 1; }
+            docker build --pull --build-arg REVISION="$GITHUB_SHA" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$ref" .
+            docker push "$ref"
+          fi
+          digest=$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: staging
+      url: https://staging.chita.pro
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Deploy by digest and verify through Arvan
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/known_hosts"; rmdir "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          remote=(ssh -T -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts"
+            -o ConnectTimeout=15 -o ServerAliveInterval=20 "sentinel-staging@$DEPLOY_HOST")
+          head=$(GH_TOKEN="$TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/staging" --jq .sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded staging release"
+            exit 0
+          fi
+          echo "$TOKEN" | "${remote[@]}" "deploy $GITHUB_SHA $DIGEST"
+          for attempt in {1..5}; do
+            if curl -fsS --max-time 10 "https://staging.chita.pro/healthz?check=$RANDOM" |
+              jq -e --arg rev "$GITHUB_SHA" '.ok == true and .revision == $rev' >/dev/null; then
+              exit 0
+            fi
+            sleep 3
+          done
+          "${remote[@]}" "rollback $GITHUB_SHA"
+          exit 1
