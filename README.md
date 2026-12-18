@@ -42,6 +42,8 @@ One chat can be linked to one account. To switch, disconnect the current chat in
 
 ## Production
 
+The [staging environment](https://staging.chita.pro) tracks the `staging` branch. See [staging operations](STAGING.md) for deployment, verification, backups and rollback.
+
 See the [production guide](PRODUCTION.md) for Arvan CDN, the encrypted Nginx origin, GitHub Actions, backups and recovery. Keep the local poller stopped when production uses the same Telegram bot.
 
 ## Hosting for two people
