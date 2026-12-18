@@ -171,3 +171,16 @@ This fictional exercise shows how to check an idea without placing a trade. The 
 3. Decide in advance how much additional loss you can bear. With this short, each 10 USDT rise costs another 2 USDT before costs. Check the exchange risk controls even if Sentinel is still Watching.
 4. Compare closing and staying flat with the opposite-side simulation. A new long can lose money independently of the short. Test a fall as well as a rise. Increasing leverage to recover a prior loss increases risk.
 5. Record the time, level, reason and condition that would disprove your idea. Later compare with Signal history and Backtest. A completed pattern does not guarantee a profitable outcome.
+
+## Install Sentinel
+
+1. Sign in, finish the welcome prompt and open **Overview**. If your browser offers installation, choose **Install** and confirm in the browser. Choose **Maybe later** to pause reminders for a week on this browser.
+2. To try again sooner, open **Settings → Install Trade Sentinel**. If there is no native prompt, check the browser menu for Install app or Add to Home Screen.
+3. On iPhone or iPad, open Sentinel in Safari. Tap **Share**, then **Add to Home Screen**. Enable **Open as Web App** if available and tap **Add**.
+4. Launch Sentinel from its icon. You may need to sign in again. To remove it, use the device or browser’s app removal controls. Your account stays on the server.
+
+### When the connection drops
+
+After the first successful online load and setup, you can reopen the guide offline. Reconnect and press **Try again** for the dashboard. The service worker saves public app files only. It never saves positions, account responses or live prices. An already open dashboard can still show the last received values marked as paused.
+
+Installation does not enable background monitoring on your device. Browser notifications still require permission and an open app or tab. Connect Telegram to receive server alerts with Sentinel closed.

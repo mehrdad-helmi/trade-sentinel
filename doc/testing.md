@@ -6,3 +6,4 @@ From the repository root with Node 24 and pnpm installed, run `pnpm install --fr
 - Use deterministic candles, mocked network calls and in-memory SQLite in tests. Add a regression case for changed behavior.
 - For UI changes, check mobile and desktop, both languages, both themes, and relevant loading or error paths. Verify account-specific behavior survives reload and stays separate across users.
 - Review `git diff --check` and the staged file list before committing.
+- For PWA changes, use `pnpm build` so the worker includes the Vite asset hashes. Check offline guide reload, installation and the cache contents. Keep API and socket requests network-only.

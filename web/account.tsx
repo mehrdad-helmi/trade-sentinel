@@ -143,7 +143,9 @@ function Access({
 }
 export function Account({
   children,
+  offlineGuide,
 }: {
+  offlineGuide: ReactNode;
   children: (
     profile: Profile,
     controls: ReactNode,
@@ -151,6 +153,7 @@ export function Account({
     update: (p: Profile) => void,
   ) => ReactNode;
 }) {
+  const [offline, setOffline] = useState(false);
   const [p, enter] = useState<Profile | null>(),
     [guest, change] = useState<Language>(() => {
       const value = localStorage.getItem("language");
@@ -185,7 +188,12 @@ export function Account({
         const profile = r.ok ? await r.json() : null;
         if (current) enter(profile);
       })
-      .catch(() => enter(null));
+      .catch(() => {
+        if (current) {
+          setOffline(true);
+          enter(null);
+        }
+      });
     return () => {
       current = false;
       window.removeEventListener("expired", expired);
@@ -258,7 +266,22 @@ export function Account({
             {t("account.failed")}
           </p>
         )}
-        {p === undefined ? null : p ? (
+        {offline ? (
+          <main className="offline">
+            <article>
+              <section>
+                <b>Trade Sentinel</b>
+                {preferences}
+              </section>
+              <h1>{t("offline.title")}</h1>
+              <p>{t("offline.message")}</p>
+              <button className="primary" onClick={() => location.reload()}>
+                {t("offline.retry")}
+              </button>
+            </article>
+            {offlineGuide}
+          </main>
+        ) : p === undefined ? null : p ? (
           children(
             p,
             controls,

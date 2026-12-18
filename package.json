@@ -6,7 +6,7 @@
   "packageManager": "pnpm@10.28.2",
   "scripts": {
     "dev": "pnpm build && node --watch --env-file-if-exists=.env src/server.ts",
-    "build": "tsc && vite build",
+    "build": "tsc && node web/build.mjs",
     "start": "node --env-file-if-exists=.env src/server.ts",
     "test": "vitest run"
   },

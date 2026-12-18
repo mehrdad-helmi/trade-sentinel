@@ -14,3 +14,4 @@
 | Settings, scenarios and backtest UI | `web/tools.tsx` |
 | Welcome, guide rendering and content | `web/help.tsx`, `web/helpTable.ts`, `web/help/*.md` |
 | Regression tests | `test/*.test.ts` |
+| Install prompt, icons, manifest and offline shell | `web/install.tsx`, `web/public/`, `web/build.mjs`, `web/sw.js` |

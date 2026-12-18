@@ -667,3 +667,24 @@ html[dir="rtl"] .guide-table td:not(:first-child) {
     width: 37%;
   }
 }
+.install-button {
+  margin-bottom: 16px;
+}
+.install-dialog .primary svg {
+  color: inherit;
+}
+.install-dialog .install-hint {
+  background: var(--tint);
+  color: var(--ink);
+  padding: 14px;
+  border-radius: 10px;
+}
+.offline {
+  padding-block: 24px;
+}
+.offline > article {
+  margin-bottom: 18px;
+}
+.offline section {
+  flex-wrap: wrap;
+}

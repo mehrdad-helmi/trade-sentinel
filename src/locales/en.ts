@@ -1,4 +1,19 @@
 export default {
+  "install.title": "Install Trade Sentinel",
+  "install.intro":
+    "Open Sentinel in its own window and read the guide offline. Live prices and account data require a connection.",
+  "install.action": "Install",
+  "install.later": "Maybe later",
+  "install.close": "Got it",
+  "install.ios":
+    "In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if shown, then tap Add.",
+  "install.manual":
+    "Look for Install app or Add to Home Screen in your browser menu. If neither appears, try opening Sentinel in Chrome or Edge.",
+  "offline.title": "Unable to connect",
+  "offline.message":
+    "You can read the guide offline. Reconnect to load your account, alerts and live prices.",
+  "offline.retry": "Try again",
+
   Breakout: "Breakout",
   Confirmed: "Confirmed",
   Expired: "Expired",

@@ -1,3 +1,4 @@
+import { Install } from "./install";
 import { Help, Welcome } from "./help";
 import { Account, Telegram, useCopy, post } from "./account";
 import { description, summary } from "../src/locale";
@@ -33,6 +34,21 @@ import { SettingsPanel, PositionPanel, Backtest, fmt } from "./tools";
 import { lazy, Suspense } from "react";
 import "./style.css";
 
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  void navigator.serviceWorker
+    .register("/sw.js", { updateViaCache: "none" })
+    .catch(() => console.warn("Service worker unavailable"));
+}
+async function notify(title: string, options: NotificationOptions) {
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (registration?.active)
+      return await registration.showNotification(title, options);
+    new Notification(title, options);
+  } catch {
+    console.warn("Notification unavailable");
+  }
+}
 const Chart = lazy(() => import("./chart"));
 function useColumns() {
   const { t } = useCopy();
@@ -510,7 +526,8 @@ function App({
           localStorage[preference] === "on" &&
           window.Notification?.permission === "granted"
         )
-          new Notification("ETH/USDT · " + n.title, {
+          void notify("ETH/USDT · " + n.title, {
+            icon: "/icon-192.png",
             body: fmt(n.price) + " USDT · " + n.body,
             tag: preference + n.title + n.time,
           });
@@ -587,6 +604,10 @@ function App({
             {d?.reason?.match(/HTTP [0-9]+/)?.[0]}
           </p>
         )}
+        <Install
+          offer={d?.showHelp === false && page === "Overview"}
+          settings={page === "Settings"}
+        />
         {page === "Settings" && (
           <article className="account">
             {language}
@@ -625,7 +646,7 @@ function App({
   );
 }
 createRoot(document.querySelector("#root")!).render(
-  <Account>
+  <Account offlineGuide={<Help />}>
     {(profile, controls, language, update) => (
       <App key={profile.id} {...{ profile, controls, language, update }} />
     )}
