@@ -56,7 +56,7 @@ Open **Market**, choose a pair and tap the star beside it. In **Dashboard** each
 
 ## Inbox and delivery
 
-Use **Inbox** to filter the latest 200 events by market, category, priority or unread status. Tap a market to open it. Mark individual messages read or unread. **Mark all as read** applies to the whole inbox. **Market → Alerts** shows this pair’s events. Reconstructed historical signals stay in Signal history.
+In **Inbox**, tap **Filters** to narrow the latest 200 events by market, category or priority. The number beside Filters counts active selections. **Clear filters** resets these selections. **Unread only** works independently. Tap a market to open it. Mark individual messages read or unread. **Mark all as read** applies to the whole inbox. **Market → Alerts** shows this pair’s events. Reconstructed historical signals stay in Signal history.
 
 In **Settings**, enter quiet hours in Tehran time. For example, 23 to 7 silences ordinary delivery overnight. Equal hours disable quiet time. Liquidation alerts bypass quiet hours. Repeat delay suppresses repeat delivery of the same event title on a pair for the specified minutes. Zero allows repeats. Identical events at the same time are recorded once.
 
@@ -69,7 +69,7 @@ Use **Market → Strategy** to mute a pair, including liquidation delivery. Inbo
 - **Manual** uses your fixed levels and the percentages described below.
 - **Hybrid** keeps your levels and adjusts the width around them. The band is one quarter of the previous 24 hours’ average true range, with a floor of 0.1% of the previous close and a cap of 40% of support. Breakout requires one band, retest uses both sides, and invalidation uses two bands in the opposite direction.
 - **Adaptive** also replaces your levels with the highest high and lowest low of the preceding 24 closed hourly candles. Both variable modes raise the volume multiple by up to 50% as volatility rises. Pending setups retain their original thresholds.
-- **Minimum hourly turnover** uses average close times volume over the previous 20 hourly bars in the quote currency. Zero disables it. **Trend agreement** requires the hourly EMA 20 above EMA 50 for longs or below it for shorts, alongside the existing 15-minute confirmation checks.
+- **Minimum hourly turnover** uses average close times volume over the previous 20 hourly bars in the quote currency. Zero disables it. The **Hourly trend agreement** switch requires the hourly EMA 20 above EMA 50 for longs or below it for shorts, alongside the existing 15-minute confirmation checks.
 
 ## Settings explained
 

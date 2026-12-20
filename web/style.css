@@ -734,8 +734,7 @@ nav .pair-button {
     row-gap: 8px;
   }
 }
-.global-nav,
-.filters {
+.global-nav {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -753,10 +752,7 @@ nav .pair-button {
   padding: 2px 6px;
   border-radius: 20px;
 }
-.filters select {
-  width: auto;
-  min-width: 120px;
-}
+
 .favorite[aria-pressed="true"],
 nav .favorite[aria-pressed="true"] svg {
   color: #e6a622;
@@ -808,7 +804,7 @@ nav button.favorite {
 }
 .fresh {
   border-inline-start: 3px solid var(--accent);
-  padding-inline-start: 12px;
+  padding-inline: 12px;
   background: var(--tint);
 }
 .spark {
@@ -864,9 +860,6 @@ main > article + article {
   }
   .board {
     margin-top: 18px;
-  }
-  .filters select {
-    flex: 1;
   }
 }
 .setup-reference {
@@ -1228,5 +1221,177 @@ nav .pair-button svg {
   .tabs button {
     font-size: 11px;
     padding: 5px 3px;
+  }
+}
+
+/* Keep the switch alongside its complete label, including wrapped translations. */
+label.switch-row,
+.strategy-filters > label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 13px;
+  letter-spacing: normal;
+  color: var(--ink);
+  font-weight: 550;
+  cursor: pointer;
+}
+.switch-row input[type="checkbox"] {
+  order: 1;
+  appearance: none;
+  margin: 0;
+  width: 36px;
+  height: 21px;
+  flex: none;
+  padding: 3px;
+  border-radius: 20px;
+  background: var(--muted);
+  cursor: pointer;
+}
+.switch-row input::before {
+  content: "";
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: white;
+}
+.switch-row input:checked {
+  background: #6951d7;
+}
+.switch-row input:checked::before {
+  margin-inline-start: auto;
+}
+.switch-row input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .switch-row input[type="checkbox"] {
+    appearance: auto;
+  }
+  .switch-row input::before {
+    display: none;
+  }
+}
+.switch-row + .switch-row {
+  border-top: 1px solid var(--line);
+}
+.strategy-filters {
+  background: var(--chip);
+  border-radius: 12px;
+  padding-inline: 14px;
+  margin-block: 16px;
+}
+.strategy-filters > label {
+  padding-block: 14px;
+  line-height: 1.55;
+}
+.strategy-filters > label + label {
+  border-top: 1px solid var(--line);
+}
+.strategy-filters small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+  font-size: 12px;
+}
+.strategy-filters input[type="number"] {
+  margin: 0;
+  width: clamp(100px, 32%, 200px);
+  flex: none;
+}
+.inbox .inbox-heading {
+  align-items: center;
+  margin: 0;
+  gap: 4px;
+}
+.inbox-heading h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.inbox-heading button,
+.filters button {
+  color: var(--accent);
+  font-size: 12px;
+  padding-inline: 4px;
+  min-height: 40px;
+  gap: 5px;
+}
+.inbox-toolbar,
+.filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 8px 14px;
+}
+.inbox-toolbar {
+  justify-content: space-between;
+}
+.inbox-toolbar button {
+  background: var(--chip);
+  min-height: 40px;
+  font-size: 13px;
+  gap: 6px;
+}
+.inbox-toolbar button.selected {
+  background: var(--tint);
+}
+.inbox-toolbar button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.inbox-toolbar label {
+  font-size: 12px;
+  gap: 8px;
+}
+.filters[hidden] {
+  display: none;
+}
+.filters select {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+  min-height: 42px;
+}
+.inbox .notice {
+  padding-block: 12px;
+}
+.inbox .notice p {
+  margin: 4px 0 0;
+}
+.inbox .notice section button {
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filters button {
+    justify-content: center;
+  }
+  .filters button:nth-child(3) {
+    grid-column: 1/-1;
+  }
+  .strategy-filters {
+    padding-inline: 12px;
+  }
+  .strategy-filters > label:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .strategy-filters input[type="number"] {
+    width: 100%;
+  }
+  .inbox-heading button {
+    font-size: 11px;
+  }
+  .inbox-heading h3 {
+    font-size: 15px;
   }
 }

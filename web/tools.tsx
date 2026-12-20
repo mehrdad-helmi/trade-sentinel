@@ -106,7 +106,7 @@ export function SettingsPanel({
       <div className="cards">
         <article>
           <h3>{t("tools.myPosition")}</h3>
-          <label className="inline">
+          <label className="switch-row">
             <input
               type="checkbox"
               checked={active}
@@ -171,11 +171,11 @@ export function SettingsPanel({
               </select>
             </label>
           </div>
-          <label className="inline">
+          <label className="switch-row">
             <input name="startup" type="checkbox" defaultChecked={s.startup} />{" "}
             {t("tools.sendTelegramOnStartup")}
           </label>
-          <label className="inline">
+          <label className="switch-row">
             <input name="muted" type="checkbox" defaultChecked={s.muted} />
             {t("mute")}
           </label>
@@ -184,15 +184,35 @@ export function SettingsPanel({
         <article className="wide">
           <h3>{t("tools.strategySettings")}</h3>
           <Config settings={s} />
-          {field("liquidity", t("liquidity"), s.liquidity ?? 0)}
-          <label className="inline">
-            <input
-              type="checkbox"
-              name="alignment"
-              defaultChecked={s.alignment}
-            />
-            {t("alignment")}
-          </label>
+          <div className="strategy-filters">
+            <label>
+              <span>
+                {t("liquidity")}
+                <small>{t("turnoverHint")}</small>
+              </span>
+              <input
+                dir="ltr"
+                type="number"
+                step="any"
+                name="liquidity"
+                required
+                min={0}
+                max={Number.MAX_SAFE_INTEGER}
+                defaultValue={s.liquidity ?? 0}
+              />
+            </label>
+            <label className="switch-row">
+              <input
+                type="checkbox"
+                name="alignment"
+                defaultChecked={s.alignment}
+              />
+              <span>
+                {t("alignmentTitle")}
+                <small>{t("alignmentHint")}</small>
+              </span>
+            </label>
+          </div>
           <p>{t("tools.resistanceIsTheCeilingBuyersNeed")}</p>
           <div className="form">
             {field("level", t("tools.longResistance"), s.level || undefined)}
@@ -577,7 +597,7 @@ export function Backtest({
             {field("volume", t("volume"), settings.volume, 0.1, 20)}
             {field("body", t("body"), settings.body, 0, 100)}
             {field("hours", t("hours"), settings.hours, 1, 48)}
-            <label className="inline">
+            <label className="switch-row">
               <input name="split" type="checkbox" />
               {t("split")}
             </label>

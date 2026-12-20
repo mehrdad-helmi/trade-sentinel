@@ -2,7 +2,13 @@ import { Skeleton } from "./Skeleton";
 import { mixed } from "./bidi";
 import { Line } from "./line";
 import { useEffect, useState, useRef, useCallback } from "react";
-import { Star, ArrowUpRight } from "lucide-react";
+import {
+  Star,
+  ArrowUpRight,
+  CheckCheck,
+  SlidersHorizontal,
+  ChevronDown,
+} from "lucide-react";
 import {
   portfolio,
   type Summary,
@@ -299,7 +305,11 @@ export function Inbox({
   const [symbol, market] = useState(current ?? ""),
     [kind, category] = useState(""),
     [severity, level] = useState(""),
-    [only, unread] = useState(false);
+    [only, unread] = useState(false),
+    [expanded, expand] = useState(false);
+  const filterCount = [!current && symbol, kind, severity].filter(
+    Boolean,
+  ).length;
   const filtered = data.messages.filter(
     (m) =>
       (!symbol || symbol === m.symbol) &&
@@ -308,14 +318,36 @@ export function Inbox({
       (!only || !m.read),
   );
   return (
-    <article>
-      <section>
+    <article className="inbox">
+      <section className="inbox-heading">
         <h3>{t("notifications")}</h3>
         <button onClick={() => change("read", { id: 0, seen: true })}>
+          <CheckCheck size={17} />
           {t("readAll")}
         </button>
       </section>
-      <div className="filters">
+      <div className="inbox-toolbar">
+        <button
+          aria-controls="message-filters"
+          aria-expanded={expanded}
+          className={expanded || filterCount ? "selected" : ""}
+          onClick={() => expand(!expanded)}
+        >
+          <SlidersHorizontal size={15} />
+          {t("messageFilters")}
+          {!!filterCount && <b>{filterCount}</b>}
+          <ChevronDown size={14} />
+        </button>
+        <label className="switch-row">
+          <input
+            type="checkbox"
+            checked={only}
+            onChange={(e) => unread(e.target.checked)}
+          />
+          {t("unread")}
+        </label>
+      </div>
+      <div id="message-filters" className="filters" hidden={!expanded}>
         {!current && (
           <select
             aria-label={t("market.select")}
@@ -356,14 +388,16 @@ export function Inbox({
             </option>
           ))}
         </select>
-        <label className="inline">
-          <input
-            type="checkbox"
-            checked={only}
-            onChange={(e) => unread(e.target.checked)}
-          />
-          {t("unread")}
-        </label>
+        <button
+          disabled={!filterCount}
+          onClick={() => {
+            market(current ?? "");
+            category("");
+            level("");
+          }}
+        >
+          {t("clearFilters")}
+        </button>
       </div>
       {!filtered.length && <p>{t("emptyMessages")}</p>}
       {filtered.map((m) => (
