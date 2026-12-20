@@ -1,3 +1,4 @@
+import { Skeleton } from "./Skeleton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Search, X, Check } from "lucide-react";
 import { initialPair, pair, validSymbol } from "../src/pairs";
@@ -33,19 +34,20 @@ export function MarketRoute({
 }
 export function MarketPicker({
   symbol,
-  markets,
+  markets: available,
   favorites,
   positions,
   select,
   uid,
 }: {
   symbol: string;
-  markets: string[];
+  markets: string[] | undefined;
   favorites: string[];
   positions: string[];
   select: (s: string) => void;
   uid: number;
 }) {
+  const markets = available ?? [];
   const { t } = useCopy();
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -145,7 +147,8 @@ export function MarketPicker({
             }}
           />
         </div>
-        {open && (
+        {open && !available && <Skeleton label={t("app.loading")} />}
+        {open && available && (
           <div className="pair-list" key={term}>
             {!!held.length && (
               <>
@@ -167,7 +170,12 @@ export function MarketPicker({
             )}
             <h3>{t("market.all")}</h3>
             {matches.map(row)}
-            {!!term && !matches.length && <p>{t("market.empty")}</p>}
+            {!markets.length && (
+              <p className="bad">{t("account.requestFailedPleaseRetry")}</p>
+            )}
+            {!!markets.length && !!term && !matches.length && (
+              <p>{t("market.empty")}</p>
+            )}
           </div>
         )}
       </dialog>

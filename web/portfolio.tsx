@@ -1,3 +1,4 @@
+import { Skeleton } from "./Skeleton";
 import { mixed } from "./bidi";
 import { Line } from "./line";
 import { useEffect, useState, useRef, useCallback } from "react";
@@ -500,13 +501,13 @@ const fields = [
 ] as const;
 function System() {
   const { t } = useCopy();
-  const [v, set] = useState<Record<string, number>>();
+  const [v, set] = useState<Record<string, number> | null>();
   useEffect(() => {
     const refresh = () =>
       fetch("/api/system")
-        .then((r) => (r.ok ? r.json() : undefined))
+        .then((r) => (r.ok ? r.json() : null))
         .then(set)
-        .catch(() => set(undefined));
+        .catch(() => set(null));
     void refresh();
     const timer = setInterval(refresh, 10000);
     return () => clearInterval(timer);
@@ -514,6 +515,10 @@ function System() {
   return (
     <article>
       <h3>{t("system")}</h3>
+      {v === undefined && <Skeleton label={t("app.loading")} />}
+      {v === null && (
+        <p className="bad">{t("account.requestFailedPleaseRetry")}</p>
+      )}
       <div className="tiles">
         {v &&
           fields.map((k) => (

@@ -1,3 +1,4 @@
+import { Skeleton } from "./Skeleton";
 import { loadPersianFont } from "./persianFont";
 import { mixed } from "./bidi";
 import { initialPair } from "../src/pairs";
@@ -248,6 +249,8 @@ export function Account({
       <bdi className="username">{p?.name}</bdi>
       {preferences}
       <button
+        className="logout"
+        aria-label={t("account.logout")}
         onClick={async () => {
           try {
             await post("logout");
@@ -259,8 +262,8 @@ export function Account({
           }
         }}
       >
-        <LogOut size={15} />
-        {t("account.logout")}
+        <LogOut size={17} />
+        <span>{t("account.logout")}</span>
       </button>
     </>
   );
@@ -287,7 +290,11 @@ export function Account({
             </article>
             {offlineGuide}
           </main>
-        ) : p === undefined ? null : p ? (
+        ) : p === undefined ? (
+          <main>
+            <Skeleton label={t("app.loading")} kind="page" />
+          </main>
+        ) : p ? (
           children(
             p,
             controls,

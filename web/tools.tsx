@@ -1,3 +1,4 @@
+import { Skeleton } from "./Skeleton";
 import { mixed } from "./bidi";
 import { Line } from "./line";
 import { modes, presets, effective } from "../src/model";
@@ -494,7 +495,7 @@ export function Backtest({
   settings: Settings;
 }) {
   const { t, stamp, errorText, sideText } = useCopy();
-  const [runs, save] = useState<Saved[]>([]);
+  const [runs, save] = useState<Saved[]>();
   const load = () =>
     fetch("/api/results")
       .then((r) => {
@@ -588,6 +589,7 @@ export function Backtest({
         </form>
       )}
       {error && <p className="bad">{errorText(error)}</p>}
+      {busy && <Skeleton label={t("tools.replaying")} />}
       {result && (
         <>
           <h3>
@@ -667,7 +669,8 @@ export function Backtest({
       <p>{t("limitations")}</p>
       <h3>{t("compare")}</h3>
       <p>{t("historyHint")}</p>
-      {runs.length > 0 && (
+      {!runs && !error && <Skeleton label={t("app.loading")} />}
+      {runs && runs.length > 0 && (
         <div className="scroll">
           <table>
             <thead>

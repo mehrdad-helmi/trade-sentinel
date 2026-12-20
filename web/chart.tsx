@@ -1,4 +1,5 @@
 import { loadPersianFont, persianFamily } from "./persianFont";
+import { initialRange, tehranOffset } from "./chartRange";
 import { precision, decimal } from "../src/pairs";
 import { useCopy, useDark } from "./account";
 import { useEffect, useRef, useState } from "react";
@@ -41,7 +42,13 @@ export default function Chart({
         borderVisible: false,
         scaleMargins: { top: 0.09, bottom: 0.23 },
       },
-      timeScale: { borderVisible: false, timeVisible: true, rightOffset: 5 },
+      timeScale: {
+        borderVisible: true,
+        borderColor: dark ? "#2d3952" : "#eff1f6",
+        timeVisible: true,
+        rightOffset: 5,
+        minimumHeight: 28,
+      },
     });
     let disposed = false;
     if (lang === "fa") {
@@ -82,10 +89,10 @@ export default function Chart({
       setHover(index.get(Number(event.time))),
     );
     render.current = (bars) => {
-      index = new Map(bars.map((b) => [b.time + 12600, b]));
+      index = new Map(bars.map((b) => [b.time + tehranOffset, b]));
       const data = bars.map((b) => ({
         ...b,
-        time: (b.time + 12600) as UTCTimestamp,
+        time: (b.time + tehranOffset) as UTCTimestamp,
       }));
       candles.setData(data);
       vol.setData(
@@ -104,9 +111,7 @@ export default function Chart({
       lineWidth: 2,
       title: t("chart.level"),
     });
-    chart
-      .timeScale()
-      .setVisibleLogicalRange({ from: bars.length - 81, to: bars.length + 5 });
+    chart.timeScale().setVisibleLogicalRange(initialRange(bars));
     return () => {
       disposed = true;
       chart.remove();
@@ -115,14 +120,26 @@ export default function Chart({
   useEffect(() => render.current(bars), [bars]);
   return (
     <>
-      <small className="ohlc">
-        {t("chart.o")} {decimal(current.open)} · {t("chart.h")}{" "}
-        {decimal(current.high)} · {t("chart.l")} {decimal(current.low)} ·{" "}
-        {t("chart.c")} {decimal(current.close)} · {t("chart.vol")}{" "}
-        <bdi dir="ltr">
-          {current.volume.toFixed(4)} {base}
-        </bdi>
-      </small>
+      <div className="ohlc">
+        {(
+          [
+            ["open", "chart.o"],
+            ["high", "chart.h"],
+            ["low", "chart.l"],
+            ["close", "chart.c"],
+          ] as const
+        ).map(([field, label]) => (
+          <span key={field}>
+            {t(label)} <bdi dir="ltr">{decimal(current[field])}</bdi>
+          </span>
+        ))}
+        <span>
+          {t("chart.vol")}{" "}
+          <bdi dir="ltr">
+            {current.volume.toFixed(4)} {base}
+          </bdi>
+        </span>
+      </div>
       <div dir="ltr" className="plot" ref={ref} />
     </>
   );

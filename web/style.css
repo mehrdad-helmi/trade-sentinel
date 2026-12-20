@@ -54,7 +54,6 @@ small {
   gap: 9px;
 }
 nav {
-  height: 66px;
   font-weight: 650;
   font-size: 18px;
 }
@@ -67,10 +66,6 @@ nav .ok {
 nav button {
   background: #2a334b;
   color: white;
-  margin-left: 10px;
-}
-.spacer {
-  flex: 1;
 }
 section,
 footer {
@@ -141,9 +136,6 @@ footer {
   font-size: 12px;
   flex-wrap: wrap;
 }
-footer b {
-  margin-left: 5px;
-}
 .stage {
   padding: 15px;
   border-radius: 10px;
@@ -169,7 +161,7 @@ footer b {
 .scroll {
   overflow: auto;
 }
-table {
+:where(.scroll, .chapter) table {
   width: 100%;
   font-size: 12px;
   text-align: right;
@@ -177,12 +169,12 @@ table {
   margin-top: 16px;
   border-collapse: collapse;
 }
-th,
-td {
+:where(.scroll, .chapter) th,
+:where(.scroll, .chapter) td {
   padding: 6px;
   border-bottom: 1px solid var(--line);
 }
-th {
+:where(.scroll, .chapter) th {
   color: var(--muted);
   font-weight: 500;
 }
@@ -333,15 +325,15 @@ summary {
 .history {
   margin-bottom: 10px;
 }
-td:first-child,
-th:first-child {
+:where(.scroll, .chapter) td:first-child,
+:where(.scroll, .chapter) th:first-child {
   text-align: left;
   position: sticky;
   left: 0;
   background: var(--panel);
 }
-td,
-th {
+:where(.scroll, .chapter) td,
+:where(.scroll, .chapter) th {
   padding: 10px;
 }
 [title] {
@@ -384,8 +376,8 @@ th {
   line-height: 1.6;
 }
 @media (max-width: 600px) {
-  td:first-child,
-  th:first-child {
+  :where(.scroll, .chapter) td:first-child,
+  :where(.scroll, .chapter) th:first-child {
     max-width: 118px;
     white-space: normal;
   }
@@ -408,8 +400,8 @@ html[dir="rtl"] .brief {
   border-left: 0;
   border-right: 4px solid #614aca;
 }
-html[dir="rtl"] th:first-child,
-html[dir="rtl"] td:first-child {
+html[dir="rtl"] :where(.scroll, .chapter) th:first-child,
+html[dir="rtl"] :where(.scroll, .chapter) td:first-child {
   left: auto;
   right: 0;
   text-align: right;
@@ -424,7 +416,6 @@ html[dir="rtl"] .title h1 {
   text-align: right;
 }
 nav {
-  height: auto;
   min-height: 66px;
   flex-wrap: wrap;
   padding: 10px 0;
@@ -498,9 +489,7 @@ nav select.languages {
   .account {
     grid-template-columns: 100%;
   }
-  .username {
-    flex-basis: 40%;
-  }
+
   nav button {
     font-size: 12px;
   }
@@ -917,9 +906,327 @@ main > article + article {
 .setup-reference bdi {
   white-space: nowrap;
 }
-html[dir="rtl"] .ohlc {
-  display: block;
-}
 html[dir="rtl"] .row > svg {
   flex-shrink: 0;
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 66px);
+}
+.workspace > * {
+  min-width: 0;
+}
+.workspace > :nth-last-child(2) {
+  margin-block-end: 20px;
+}
+.workspace > button {
+  align-self: flex-start;
+}
+.workspace > article:first-of-type,
+.workspace > .guide {
+  margin-block-start: 14px;
+}
+.workspace > .tabs ~ article {
+  margin-block-start: 0;
+}
+
+.site-footer {
+  margin-top: auto;
+  color: var(--muted);
+  padding-block: 16px;
+  line-height: 1.6;
+}
+.site-footer span,
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.site-footer a {
+  text-decoration: none;
+  font-size: 11px;
+}
+.site-footer a:hover {
+  text-decoration: underline;
+}
+.identity {
+  display: contents;
+}
+.brand {
+  white-space: nowrap;
+}
+@media (min-width: 1001px) {
+  nav .connection {
+    order: 1;
+  }
+  nav .alert-toggle,
+  nav .username,
+  nav .preferences,
+  nav .logout {
+    order: 2;
+  }
+}
+.connection {
+  margin-inline-start: auto;
+  gap: 4px;
+}
+.pending {
+  color: #ced6ec;
+}
+nav .alert-toggle[aria-pressed="true"] svg {
+  color: #62e0c2;
+}
+nav .username,
+nav .pair-button bdi {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+nav .pair-button {
+  max-width: min(45vw, 260px);
+}
+nav .pair-button svg {
+  flex: none;
+}
+
+.ohlc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--muted);
+}
+.ohlc bdi {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.indicators {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  font-size: 12px;
+}
+.indicators span {
+  display: grid;
+  gap: 3px;
+  padding-inline: 12px;
+  text-align: center;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.indicators b {
+  color: var(--ink);
+  font-size: 14px;
+}
+.indicators span + span {
+  border-inline-start: 1px solid var(--line);
+}
+.skeleton {
+  display: grid;
+  gap: 14px;
+  margin-block: 16px;
+}
+.skeleton i,
+.skeleton .plot {
+  display: block;
+  height: 12px;
+  background: var(--line);
+  border-radius: 6px;
+}
+.skeleton i:nth-of-type(3n + 1) {
+  width: 38%;
+  height: 19px;
+}
+.skeleton i:nth-of-type(3n) {
+  width: 72%;
+}
+.skeleton-page {
+  padding: 22px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 15px;
+}
+.skeleton .plot {
+  height: clamp(240px, 36vh, 365px);
+}
+.skeleton-chart .plot {
+  height: 365px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton > * {
+    animation: loading 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes loading {
+    from {
+      opacity: 0.45;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+@media (max-width: 1000px) {
+  nav {
+    display: grid;
+    grid-template-columns: minmax(0, auto) 36px 1fr 36px minmax(0, 83px) 36px;
+    grid-template-areas: "brand brand brand brand user logout" "pair star . bell prefs prefs";
+    gap: 6px;
+    padding-block: 8px;
+    font-size: 15px;
+  }
+  nav .identity {
+    grid-area: brand;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  nav .connection {
+    margin: 0;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  nav .username {
+    grid-area: user;
+    justify-self: end;
+    max-width: 100%;
+    font-size: 13px;
+  }
+  nav .logout {
+    grid-area: logout;
+    background: none;
+  }
+  nav .pair-button {
+    grid-area: pair;
+    min-width: 0;
+    max-width: min(32vw, 220px);
+    font-size: 12px;
+    gap: 3px;
+    padding-inline: 6px;
+  }
+  nav .favorite {
+    grid-area: star;
+  }
+  nav .preferences {
+    grid-area: prefs;
+    gap: 5px;
+  }
+  nav .alert-toggle {
+    grid-area: bell;
+  }
+  nav .logout span,
+  nav .alert-toggle span {
+    display: none;
+  }
+  nav > button:not(.pair-button),
+  nav .preferences button {
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+  nav select.languages {
+    font-size: 12px;
+    padding: 4px;
+    width: 78px;
+    height: 36px;
+  }
+  .workspace {
+    min-height: calc(100dvh - 94px);
+  }
+}
+@media (max-width: 900px) {
+  .skeleton-chart .plot {
+    height: 300px;
+  }
+}
+@media (max-width: 720px) {
+  .site-footer {
+    flex-direction: column;
+    text-align: center;
+    gap: 5px;
+    font-size: 11px;
+  }
+  .site-footer a {
+    font-size: 10px;
+  }
+  .tabs {
+    margin: 12px 0;
+    gap: 2px;
+    justify-content: space-between;
+    padding-bottom: 8px;
+  }
+  .tabs button {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .title {
+    margin: 12px 0 20px;
+  }
+  .global-nav button {
+    font-size: clamp(9px, 2.85vw, 12px);
+  }
+}
+@media (max-width: 550px) {
+  .indicators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 12px;
+  }
+  .indicators span:nth-child(odd) {
+    border: 0;
+  }
+  .indicators span {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding-inline: 10px;
+  }
+  .indicators span:nth-child(odd) {
+    padding-inline-start: 0;
+  }
+  .indicators span:nth-child(even) {
+    padding-inline-end: 0;
+  }
+  .indicators b {
+    font-size: 13px;
+  }
+  .ohlc {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 20px;
+  }
+  .ohlc span {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .ohlc span:last-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 375px) {
+  nav {
+    gap: 4px;
+    font-size: 13px;
+    grid-template-columns: minmax(0, auto) 36px 1fr 36px 73px 36px;
+  }
+  nav .identity {
+    gap: 6px;
+  }
+  nav .brand {
+    gap: 4px;
+  }
+  nav select.languages {
+    width: 68px;
+  }
+  nav .pair-button {
+    max-width: 30vw;
+    font-size: 11px;
+  }
+  .tabs button {
+    font-size: 11px;
+    padding: 5px 3px;
+  }
 }

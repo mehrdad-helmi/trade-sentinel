@@ -226,6 +226,7 @@ export default {
     "Closed bars only · Scroll horizontally for all values. Select an interval to update the chart.",
   "app.closedCandlesOnly": "Closed candles only",
   "app.connectTelegramInSettings": "Connect Telegram in Settings.",
+  "app.loading": "Loading…",
   "app.connecting": "Connecting",
   "app.detected": "Detected",
   "app.down": "Down ",

@@ -32,6 +32,8 @@ The moon or sun changes the theme for this browser. Check the name in the header
 
 ## Read the market
 
+On phones, tap the bell in the header to toggle browser alerts. The arrow beside your name signs you out. Placeholder bars appear while data loads. Check the time axis below volume and the four indicator values beneath it. The footer shows the quote currency and time zone.
+
 The server checks for new data about ten seconds after each cycle. **Live** means recent data is arriving. **Paused** means the display may be stale. Compare the timestamp with the exchange before relying on a number. The connection retries automatically.
 
 1. Choose **5m, 15m, 1h, 4h or 1d**. Each candle covers that length of time. Start with 4h or 1d for context, then check 1h and 15m for the setup.

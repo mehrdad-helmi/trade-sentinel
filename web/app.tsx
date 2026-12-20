@@ -1,3 +1,4 @@
+import { Skeleton } from "./Skeleton";
 import { mixed } from "./bidi";
 import { Board, Favorite, Inbox, Preferences, usePortfolio } from "./portfolio";
 import { effective, turnover } from "../src/model";
@@ -454,7 +455,11 @@ function Market({
               {t("app.liveCandle")}
             </label>
           </section>
-          <Suspense fallback={<div className="plot" aria-busy="true" />}>
+          <Suspense
+            fallback={
+              <Skeleton label={t("app.loadingClosedCandles")} kind="chart" />
+            }
+          >
             <Chart
               base={pair(d.symbol).base}
               key={frame}
@@ -462,18 +467,17 @@ function Market({
               level={r.level}
             />
           </Suspense>
-          <footer>
+          <div className="indicators">
             {(["rsi", "macd", "atr", "vwap"] as const).map((key) => {
               const [, name, tip] = columns.find((x) => x[0] === key)!;
               return (
                 <span key={key} title={tip}>
-                  <bdi dir="ltr">
-                    {name} <b>{m[key] == null ? "—" : fmt(m[key])}</b>
-                  </bdi>
+                  <bdi dir="ltr">{name}</bdi>
+                  <b dir="ltr">{m[key] == null ? "—" : fmt(m[key])}</b>
                 </span>
               );
             })}
-          </footer>
+          </div>
         </article>
         <article>
           <section>
@@ -606,7 +610,8 @@ function App({
   update: (p: Profile) => void;
 }) {
   const { t } = useCopy();
-  const [markets, setMarkets] = useState<string[]>([]);
+  const [waiting, setWaiting] = useState(false);
+  const [markets, setMarkets] = useState<string[]>();
   const [unavailable, fail] = useState(false);
   const preference = "alerts." + profile.id;
   const { data, change, failed, refresh } = usePortfolio(profile.id);
@@ -637,17 +642,16 @@ function App({
         window.Notification?.permission === "granted",
     );
   useEffect(() => {
+    const delay = window.setTimeout(() => setWaiting(true), 5000);
     const socket = io({ auth: { uid: profile.id, symbol } });
     const controller = new AbortController();
     function refresh() {
       fetch("/api/markets", { signal: controller.signal })
         .then((r) => (r.ok ? r.json() : null))
         .then((v) => {
-          if (v?.symbols) {
-            setMarkets(v.symbols);
-          }
+          setMarkets((previous) => v?.symbols ?? previous ?? []);
         })
-        .catch(() => {});
+        .catch(() => setMarkets((previous) => previous ?? []));
     }
     refresh();
     socket.on("markets", setMarkets).on("unavailable", () => {
@@ -697,6 +701,7 @@ function App({
       });
     const timer = setInterval(() => clock(Date.now() / 1000), 5000);
     return () => {
+      window.clearTimeout(delay);
       controller.abort();
       socket.removeAllListeners();
       socket.disconnect();
@@ -713,14 +718,31 @@ function App({
     localStorage[preference] = alerts ? "off" : "on";
     enable(!alerts);
   }
+  const connecting = (!d && !unavailable) || d?.status === "Connecting";
   const live = online && d?.status === "Live" && now - d.asOf < 45;
   return (
     <>
       {d?.showHelp && <Welcome open={() => go("Help")} />}
       <header>
         <nav>
-          <Radar size={26} />
-          Chita Trade
+          <div className="identity">
+            <span className="brand" dir="ltr">
+              <Radar size={23} />
+              Chita Trade
+            </span>
+            <small
+              className={
+                "connection " + (live ? "ok" : connecting ? "pending" : "bad")
+              }
+            >
+              ●{" "}
+              {live
+                ? t("app.live")
+                : connecting
+                  ? t("app.connecting")
+                  : t("app.paused")}
+            </small>
+          </div>
           <MarketPicker
             uid={profile.id}
             symbol={symbol}
@@ -740,23 +762,19 @@ function App({
               change={change}
             />
           )}
-          <span className="spacer" />
-          <small className={live ? "ok" : "bad"}>
-            ●{" "}
-            {live
-              ? t("app.live")
-              : d?.status === "Connecting"
-                ? t("app.connecting")
-                : t("app.paused")}
-          </small>
-          <button onClick={toggle}>
-            {alerts ? <BellRing size={16} /> : <Bell size={16} />}{" "}
-            {alerts ? t("app.browserOn") : t("app.browserOff")}
+          <button
+            className="alert-toggle"
+            onClick={toggle}
+            aria-pressed={alerts}
+            aria-label={t(alerts ? "app.browserOn" : "app.browserOff")}
+          >
+            {alerts ? <BellRing size={18} /> : <Bell size={18} />}
+            <span>{alerts ? t("app.browserOn") : t("app.browserOff")}</span>
           </button>
           {controls}
         </nav>
       </header>
-      <main>
+      <main className="workspace">
         <div className="global-nav">
           {globalPages.map((x, i) => {
             const Icon = [
@@ -822,7 +840,7 @@ function App({
         {pair(symbol).quote === "IRT" && marketPage && (
           <p>{t("market.unit")}</p>
         )}
-        {!unavailable && !live && marketPage && (
+        {!unavailable && !live && marketPage && (d || waiting) && (
           <p className="bad">
             {d?.bars
               ? t("app.showingLastKnownValues")
@@ -835,12 +853,24 @@ function App({
           offer={d?.showHelp === false && page === "Overview"}
           settings={page === "Settings"}
         />
+        {marketPage && page !== "Alerts" && !unavailable && !d && (
+          <Skeleton kind="page" label={t("app.loading")} />
+        )}
         {page === "Settings" && (
           <article className="account">
             {language}
-            {d && <Telegram d={d} />}
+            {d ? (
+              <Telegram d={d} />
+            ) : (
+              !unavailable && <Skeleton label={t("app.loading")} />
+            )}
           </article>
         )}
+        {!data &&
+          !failed &&
+          ["Dashboard", "Settings", "Notifications", "Alerts"].includes(
+            page,
+          ) && <Skeleton kind="page" label={t("app.loading")} />}
         {page === "Settings" && data && (
           <Preferences data={data} change={change} />
         )}
@@ -891,15 +921,21 @@ function App({
               configure={() => go("Strategy")}
             />
           ) : (
-            <p>{t("market.warm")}</p>
+            <>
+              <p>{t("market.warm")}</p>
+              <Skeleton kind="page" label={t("app.loading")} />
+            </>
           ))
         )}
-        <p>
-          {t("app.disclaimer")} ·{" "}
-          <a href="https://www.tradingview.com/">
+        <footer className="site-footer">
+          <span>
+            <Radar size={16} />
+            {t("app.disclaimer")}
+          </span>
+          <a dir="ltr" href="https://www.tradingview.com/">
             TradingView Lightweight Charts™ © 2026 TradingView, Inc.
           </a>
-        </p>
+        </footer>
       </main>
     </>
   );
