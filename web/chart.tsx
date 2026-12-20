@@ -1,3 +1,4 @@
+import { loadPersianFont, persianFamily } from "./persianFont";
 import { precision, decimal } from "../src/pairs";
 import { useCopy, useDark } from "./account";
 import { useEffect, useRef, useState } from "react";
@@ -42,6 +43,19 @@ export default function Chart({
       },
       timeScale: { borderVisible: false, timeVisible: true, rightOffset: 5 },
     });
+    let disposed = false;
+    if (lang === "fa") {
+      void loadPersianFont().then((loaded) => {
+        if (!disposed)
+          chart.applyOptions({
+            layout: {
+              fontFamily: loaded
+                ? `"${persianFamily}", Tahoma, sans-serif`
+                : '"Vazirmatn Variable", Tahoma, sans-serif',
+            },
+          });
+      });
+    }
     const up = "#07967d",
       down = "#e55565";
     const candles = chart.addSeries(CandlestickSeries, {
@@ -93,7 +107,10 @@ export default function Chart({
     chart
       .timeScale()
       .setVisibleLogicalRange({ from: bars.length - 81, to: bars.length + 5 });
-    return () => chart.remove();
+    return () => {
+      disposed = true;
+      chart.remove();
+    };
   }, [level, lang, dark]);
   useEffect(() => render.current(bars), [bars]);
   return (

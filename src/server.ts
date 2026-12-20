@@ -1,5 +1,6 @@
 import { quiet } from "./portfolio.ts";
 import { statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { center } from "./center.ts";
 import type { Row, Prefs } from "./portfolio.ts";
 import { traffic } from "./transport.ts";
@@ -124,6 +125,21 @@ const checkDb = db.prepare("SELECT 1 FROM users LIMIT 1");
 api.get("/healthz", async () => {
   checkDb.get();
   return { ok: true, revision: process.env.REVISION ?? "local" };
+});
+// Expose only the webfont. Neither the license nor other data files are public.
+api.get("/fonts/IRANYekanXVFaNumVF.woff2", async (_req, res) => {
+  try {
+    const data = await readFile("data/fonts/IRANYekanXVFaNumVF.woff2");
+    return res
+      .type("font/woff2")
+      .header("Cache-Control", "private, max-age=86400")
+      .header("Cross-Origin-Resource-Policy", "same-origin")
+      .send(data);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+      console.warn("Persian webfont unavailable");
+    return res.code(204).send();
+  }
 });
 app.useStaticAssets({ root: resolve("dist") });
 const io = new Server(app.getHttpServer(), {

@@ -22,6 +22,8 @@ ETH/USDT keeps your existing data and stays monitored. Opening another market pr
 
 In both languages, read each numeric comparison from left to right. In **18% / 60%**, the candle body is 18% and the minimum is 60%. A range such as **50–70** starts with the lower value. Sizes, currencies and leverage stay together, for example **0.35 ETH** and **4×**.
 
+In Persian, IRANYekanX FaNum displays Persian digits when installed. This changes how numbers look without changing input values or calculations.
+
 ### Your account
 
 Choose English or Persian before creating an account. Enter your display name, username and password. Sign in later with the last two. Your saved language returns on login. Change it in the header or Settings to update the interface and future alerts.

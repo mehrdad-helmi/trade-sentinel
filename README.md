@@ -16,6 +16,12 @@ Manual keeps fixed levels. Hybrid adjusts bands and volume to volatility. Adapti
 
 System health is disabled by default. Only the authenticated account matching the optional CHITA_ADMIN_ID numeric user ID can open the system panel in Settings or request its metrics. Assign only an existing verified administrator account.
 
+## Persian webfont
+
+Place the licensed variable webfont from the Farsi numerals folder at `data/fonts/IRANYekanXVFaNumVF.woff2` and the completed `FontLicense.txt` alongside it. In Docker this is `/app/data/fonts/` inside the application container, in the persistent data volume. Give the app read access. Reload the page after installing. No rebuild or restart is required.
+
+Only the single webfont is served to browsers. Keep the original ZIP, font binaries, license and purchase details out of Git. The app uses bundled Vazirmatn when the font is absent or unavailable.
+
 ## Start here
 
 1. **Overview** explains the current move. Open **Market → Strategy**, check **Monitor an open position**, and copy direction, entry, full base asset size, margin, leverage and liquidation price from the exchange. Save. Refresh these manually after any change. Never enter exchange credentials.
@@ -39,7 +45,7 @@ Sign up separately. No new account inherits old personal data. The previous sing
 
 - Use **New here? Create account** with your display name, username and password. Sign in with username and password. The header shows your display name. **Log out** ends this browser session. Server monitoring continues while you are signed out.
 - Names accept up to 64 characters including Persian letters, spaces and ordinary name punctuation. Usernames take 1–32 ASCII letters, digits, dots, underscores or hyphens and are case-insensitive. Passwords accept up to 128 characters with no complexity rule. Choose a unique password. There is no password recovery feature.
-- Switch between English and فارسی from the header or Settings. The server stores the selection on your account. Changing it updates the interface, history, notifications and future Telegram messages. Persian uses right-to-left layout, Vazirmatn and Tehran dates. Numeric market inputs use a decimal point. The alert list also accepts Persian digits and commas.
+- Switch between English and فارسی from the header or Settings. The server stores the selection on your account. Changing it updates the interface, history, notifications and future Telegram messages. Persian uses right-to-left layout, IRANYekanX FaNum with Vazirmatn fallback and Tehran dates. Numeric market inputs use a decimal point. The alert list also accepts Persian digits and commas.
 - A new profile starts without a position or custom alerts. At the first successful market cycle, the nearest hourly turning points above and below the current price seed resistance and support. If a side has no recent pivot, a 2% offset is used on that side. These are editable starting points. Both stay fixed until you change them. The monitor evaluates long and short setups whether or not you have a position.
 
 ## Connect a Telegram chat

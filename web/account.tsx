@@ -1,3 +1,4 @@
+import { loadPersianFont } from "./persianFont";
 import { mixed } from "./bidi";
 import { initialPair } from "../src/pairs";
 import {
@@ -176,6 +177,7 @@ export function Account({
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
   useEffect(() => {
+    if (language === "fa") void loadPersianFont();
     document.documentElement.lang = language;
     document.documentElement.dir = dir;
     localStorage.setItem("language", language);
