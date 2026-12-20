@@ -1,3 +1,4 @@
+import { mixed } from "./bidi";
 import { Line } from "./line";
 import { modes, presets, effective } from "../src/model";
 import type { Saved } from "../src/portfolio";
@@ -258,29 +259,44 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
       <article className="wide">
         <section>
           <h3>
-            {sideText(p.side)} · {p.size} {t("tools.assetAt")} {fmt(p.entry)} ·{" "}
-            {p.leverage}×
+            {sideText(p.side)} ·{" "}
+            <bdi dir="ltr">
+              {p.size} {pair(d.symbol).base}
+            </bdi>{" "}
+            {t("tools.assetAt")} <bdi dir="ltr">{fmt(p.entry)}</bdi> ·{" "}
+            <bdi dir="ltr">{p.leverage}×</bdi>
           </h3>
           <b className={current < 0 ? "bad" : "ok"}>
-            {fmt(current)} {pair(d.symbol).quote} ·{" "}
-            {fmt((100 * current) / p.margin)}
+            <bdi dir="ltr">
+              {fmt(current)} {pair(d.symbol).quote}
+            </bdi>{" "}
+            · <bdi dir="ltr">{fmt((100 * current) / p.margin)}%</bdi>{" "}
             {t("tools.ofMargin")}
           </b>
         </section>
         <p>
-          {gap <= 0
-            ? t("tools.theEnteredLiquidationLevelHasBeen")
-            : (p.side === "Short"
+          {gap <= 0 ? (
+            t("tools.theEnteredLiquidationLevelHasBeen")
+          ) : (
+            <>
+              {p.side === "Short"
                 ? t("tools.aRiseHurtsYourShortA")
-                : t("tools.aDropHurtsYourLongA")) +
-              t("tools.grossChange") +
-              fmt(p.size * 10) +
-              t("tools.usdt")}
+                : t("tools.aDropHurtsYourLongA")}
+              {t("tools.grossChange")}
+              <bdi dir="ltr">
+                {fmt(p.size * 10)} {pair(d.symbol).quote}
+              </bdi>
+              .
+            </>
+          )}
         </p>
         <b className={gap <= d.settings.warning ? "bad" : ""}>
-          {fmt(Math.max(0, gap))}
+          <bdi dir="ltr">{fmt(Math.max(0, gap))}%</bdi>{" "}
           {t("tools.toEnteredLiquidationAt")} {fmt(p.liquidation)}{" "}
-          {t("tools.margin")} {fmt(p.margin)} {pair(d.symbol).quote}
+          {t("tools.margin")}{" "}
+          <bdi dir="ltr">
+            {fmt(p.margin)} {pair(d.symbol).quote}
+          </bdi>
         </b>
         {gap > 0 && (
           <>
@@ -313,11 +329,11 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
                           pnl(p, x.v) - current,
                           p.margin + pnl(p, x.v),
                         ].map((v, i) => (
-                          <td key={i} className={v < 0 ? "bad" : ""}>
+                          <td dir="ltr" key={i} className={v < 0 ? "bad" : ""}>
                             {fmt(v)}
                           </td>
                         ))}
-                        <td>{fmt(distance(p, x.v))}%</td>
+                        <td dir="ltr">{fmt(distance(p, x.v))}%</td>
                       </tr>
                     ))}
                 </tbody>
@@ -335,14 +351,19 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
           </h3>
           <p>
             {stageText(d.states[side].stage)} ·{" "}
-            {description(
-              side,
-              d.states[side],
-              effective(d.settings, d.states[side], d.bars["1h"]),
-              lang,
-              d.symbol,
+            {mixed(
+              description(
+                side,
+                d.states[side],
+                effective(d.settings, d.states[side], d.bars["1h"]),
+                lang,
+                d.symbol,
+              ),
             )}{" "}
-            {t("tools.closingNowWouldRealize")} {fmt(current)}{" "}
+            {t("tools.closingNowWouldRealize")}{" "}
+            <bdi dir="ltr">
+              {fmt(current)} {pair(d.symbol).quote}
+            </bdi>{" "}
             {t("tools.usdtBeforeCostsStayingFlatLeaves")}
           </p>
           <p>
@@ -382,16 +403,32 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
                 t("tools.thisPathReachesTheNewLiquidation")
               ) : (
                 <>
-                  {t("tools.newGrossPL")} {fmt(delta)} {t("tools.usdtCombined")}{" "}
-                  {fmt(current + delta)} {t("tools.usdtA1AdverseMoveCosts")}{" "}
-                  {fmt(amount * lev * 0.01)} {pair(d.symbol).quote}.
+                  {t("tools.newGrossPL")}{" "}
+                  <bdi dir="ltr">
+                    {fmt(delta)} {pair(d.symbol).quote}
+                  </bdi>{" "}
+                  {t("tools.usdtCombined")}{" "}
+                  <bdi dir="ltr">
+                    {fmt(current + delta)} {pair(d.symbol).quote}
+                  </bdi>{" "}
+                  {t("tools.usdtA1AdverseMoveCosts")}{" "}
+                  <bdi dir="ltr">
+                    {fmt(amount * lev * 0.01)} {pair(d.symbol).quote}
+                  </bdi>
+                  .
                 </>
               )}
               <br />
-              {validLiq
-                ? fmt(Math.abs(limit / d.price - 1) * 100) +
-                  t("tools.toNewLiquidation")
-                : t("tools.newLiquidationRiskUnknownSupplyA")}
+              {validLiq ? (
+                <>
+                  <bdi dir="ltr">
+                    {fmt(Math.abs(limit / d.price - 1) * 100)}%
+                  </bdi>{" "}
+                  {t("tools.toNewLiquidation")}
+                </>
+              ) : (
+                t("tools.newLiquidationRiskUnknownSupplyA")
+              )}
               {amount > p.margin + current
                 ? t("tools.thisExceedsTheEstimatedRemainingMargin")
                 : ""}
@@ -568,13 +605,16 @@ export function Backtest({
           ) : (
             <>
               <div className="stage">
-                {t("tools.profitableTrades")} {fmt(result.winRate)}
-                {t("tools.compoundedReturn")} {fmt(result.total)}
+                {t("tools.profitableTrades")}{" "}
+                <bdi dir="ltr">{fmt(result.winRate)}%</bdi>{" "}
+                {t("tools.compoundedReturn")}{" "}
+                <bdi dir="ltr">{fmt(result.total)}%</bdi>{" "}
                 {t("tools.largestDeclineBetweenClosedTrades")}{" "}
-                {fmt(result.drawdown)}%
+                <bdi dir="ltr">{fmt(result.drawdown)}%</bdi>{" "}
               </div>
               <p>
-                {t("average")} {fmt(result.average)}% · {t("factor")}{" "}
+                {t("average")} <bdi dir="ltr">{fmt(result.average)}%</bdi> ·{" "}
+                {t("factor")}{" "}
                 {result.factor === null ? "—" : fmt(result.factor)} ·{" "}
                 {t("reward")}{" "}
                 {result.reward === null ? "—" : fmt(result.reward)}
@@ -582,13 +622,16 @@ export function Backtest({
               {result.splitAt && (
                 <p>
                   {t("sample")} · {stamp(result.splitAt)} ·{" "}
-                  {result.trades.some((v) => v.time >= result.splitAt!)
-                    ? fmt(result.sample!) + "%"
-                    : "—"}
+                  {result.trades.some((v) => v.time >= result.splitAt!) ? (
+                    <bdi dir="ltr">{fmt(result.sample!)}%</bdi>
+                  ) : (
+                    "—"
+                  )}
                 </p>
               )}
               <small>
-                {t("curve")} · 100 → {fmt(result.curve.at(-1)!)}
+                {t("curve")} ·{" "}
+                <bdi dir="ltr">100 → {fmt(result.curve.at(-1)!)}</bdi>
               </small>
               <Line big values={result.curve} />
               <div className="scroll">
@@ -607,11 +650,11 @@ export function Backtest({
                     {result.trades.map((trade) => (
                       <tr key={trade.time}>
                         <td>{stamp(trade.time)}</td>
-                        <td>{fmt(trade.level)}</td>
+                        <td dir="ltr">{fmt(trade.level)}</td>
                         <td>{t(trade.reason)}</td>
-                        <td>{fmt(trade.entry)}</td>
-                        <td>{fmt(trade.exit)}</td>
-                        <td>{fmt(trade.net)}%</td>
+                        <td dir="ltr">{fmt(trade.entry)}</td>
+                        <td dir="ltr">{fmt(trade.exit)}</td>
+                        <td dir="ltr">{fmt(trade.net)}%</td>
                       </tr>
                     ))}
                   </tbody>
@@ -654,29 +697,37 @@ export function Backtest({
               {runs.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    {pair(r.symbol).label} ·{" "}
+                    <bdi dir="ltr">{pair(r.symbol).label}</bdi> ·{" "}
                     {t(r.side === "Long" ? "Long" : "Short")}
                   </td>
                   <td>{t(r.config.mode ?? "Manual")}</td>
                   <td>
                     {stamp(r.start)} – {stamp(r.end)}
                   </td>
-                  <td>{r.count}</td>
-                  <td>{r.winRate === null ? "—" : fmt(r.winRate) + "%"}</td>
-                  <td>{r.count ? fmt(r.total) + "%" : "—"}</td>
-                  <td>{r.count ? fmt(r.drawdown) + "%" : "—"}</td>
-                  <td>{r.sample === undefined ? "—" : fmt(r.sample) + "%"}</td>
-                  <td>{r.count ? fmt(r.average) + "%" : "—"}</td>
-                  <td>{r.factor == null ? "—" : fmt(r.factor)}</td>
-                  <td>{r.reward == null ? "—" : fmt(r.reward)}</td>
+                  <td dir="ltr">{r.count}</td>
+                  <td dir="ltr">
+                    {r.winRate === null ? "—" : fmt(r.winRate) + "%"}
+                  </td>
+                  <td dir="ltr">{r.count ? fmt(r.total) + "%" : "—"}</td>
+                  <td dir="ltr">{r.count ? fmt(r.drawdown) + "%" : "—"}</td>
+                  <td dir="ltr">
+                    {r.sample === undefined ? "—" : fmt(r.sample) + "%"}
+                  </td>
+                  <td dir="ltr">{r.count ? fmt(r.average) + "%" : "—"}</td>
+                  <td dir="ltr">{r.factor == null ? "—" : fmt(r.factor)}</td>
+                  <td dir="ltr">{r.reward == null ? "—" : fmt(r.reward)}</td>
                   <td>
                     <details>
                       <summary>
-                        {r.config.volume}× · {r.config.body}% · {r.config.hours}
-                        h
+                        <bdi dir="ltr">
+                          {r.config.volume}× · {r.config.body}% ·{" "}
+                          {r.config.hours}h
+                        </bdi>
                       </summary>
                       {t("tools.hoursHeld")} {r.hold} ·{" "}
-                      {t("tools.feesSlippagePerSide")} {fmt(r.cost)}%<br />
+                      {t("tools.feesSlippagePerSide")}{" "}
+                      <bdi dir="ltr">{fmt(r.cost)}%</bdi>
+                      <br />
                       {t("stop")} {r.stop} · {t("target")} {r.target}
                       <br />
                       {t("app.support")} {fmt(r.config.support)} ·{" "}

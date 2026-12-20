@@ -1,3 +1,4 @@
+import { mixed } from "./bidi";
 import { Board, Favorite, Inbox, Preferences, usePortfolio } from "./portfolio";
 import { effective, turnover } from "../src/model";
 import {
@@ -121,7 +122,7 @@ function Technical({
                 <th>{t("app.interval")}</th>
                 {columns.map(([key, name, tip]) => (
                   <th key={key} title={tip}>
-                    {name}
+                    <bdi>{name}</bdi>
                   </th>
                 ))}
               </tr>
@@ -138,6 +139,7 @@ function Technical({
                       <td
                         key={key}
                         title={tip}
+                        dir={typeof v === "number" ? "ltr" : undefined}
                         className={
                           key === "hist" ? (m.hist > 0 ? "ok" : "bad") : ""
                         }
@@ -172,7 +174,7 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
     up = side === "Long",
     k = sign(side),
     bull = h.close > last.open;
-  const checks: [string, string, boolean][] = [
+  const checks: [ReactNode, ReactNode, boolean][] = [
     [
       t("setup.closeTrigger"),
       fmt(h.close) + " / " + fmt(r.trigger),
@@ -185,11 +187,12 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
     ],
     [
       t("app.body1h"),
-      (bull ? t("app.up") : t("app.down")) +
-        Math.round(100 * h.body) +
-        "% / " +
-        s.body +
-        "%",
+      <>
+        {bull ? t("app.up") : t("app.down")}
+        <bdi dir="ltr">
+          {Math.round(100 * h.body)}% / {s.body}%
+        </bdi>
+      </>,
       h.body >= s.body / 100 && k * (h.close - last.open) > 0,
     ],
     [
@@ -199,7 +202,9 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
     ],
     ["MACD Δ · 15m", fmt(q.hist), k * q.hist > 0],
     [
-      (up ? t("app.above") : t("app.below")) + " EMA 20 · 15m",
+      <>
+        {up ? t("app.above") : t("app.below")} <bdi dir="ltr">EMA 20 · 15m</bdi>
+      </>,
       fmt(q.ema20),
       k * (q.close - q.ema20) > 0,
     ],
@@ -242,7 +247,7 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
           </span>
         </div>
         <div className="setup-event">
-          {description(side, state, s, lang, d.symbol)}
+          {mixed(description(side, state, s, lang, d.symbol))}
         </div>
         {state.stage === "Invalidated" && (
           <>
@@ -272,21 +277,31 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
       <small className="latest-hour">
         {t("setup.latest")} · {stamp(last.time + 3600)} · {t("app.tehran")}
       </small>
-      {checks.map(([name, value, ok]) => (
-        <section className="row" key={name}>
+      {checks.map(([name, value, ok], index) => (
+        <section className="row" key={index}>
           {ok ? (
             <Check size={16} className="ok" />
           ) : (
             <ChevronRight size={16} color="#aeb6c5" />
           )}
-          {name}
-          <span className="spacer" />
-          <small dir="ltr">{value}</small>
+          <span className="check-label">
+            <bdi>{name}</bdi>
+          </span>
+          <small className="check-value">
+            {typeof value === "string" ? (
+              <bdi dir={/[0-9]/.test(value) ? "ltr" : "auto"}>{value}</bdi>
+            ) : (
+              value
+            )}
+          </small>
         </section>
       ))}
       <p>
-        {t("app.revisit")} {fmt(r.low)}–{fmt(r.high)} ·{" "}
-        {t("app.cancelOnHourlyClose")} {up ? t("below") : t("above")}{" "}
+        {t("app.revisit")}{" "}
+        <bdi dir="ltr">
+          {fmt(r.low)}–{fmt(r.high)}
+        </bdi>{" "}
+        · {t("app.cancelOnHourlyClose")} {up ? t("below") : t("above")}{" "}
         {fmt(r.stop)}. {t("app.checksShowCurrentValuesConfirmationAlso")}
       </p>
     </>
@@ -309,10 +324,10 @@ function Alerts({ d }: { d: Dashboard }) {
         {d.history.map((n, i) => (
           <details key={i}>
             <summary>
-              {n.title} · {fmt(n.price)}
+              {mixed(n.title)} · <bdi dir="ltr">{fmt(n.price)}</bdi>
               <small>{stamp(n.time)}</small>
             </summary>
-            <p>{n.body}</p>
+            <p>{mixed(n.body)}</p>
           </details>
         ))}
       </div>
@@ -368,8 +383,7 @@ function Market({
             {fmt(d.price)}
           </h1>
           <small>
-            {fmt(delta)}
-            {t("app.from")}{" "}
+            <bdi dir="ltr">{fmt(delta)}%</bdi> {t("app.from")}{" "}
             {side === "Long" ? t("app.resistance") : t("app.support")}{" "}
             {t("app.at")} {fmt(r.level)}
           </small>
@@ -381,24 +395,26 @@ function Market({
       {!technical && (
         <article className="brief">
           <b>{t("app.whatSHappening")}</b>
-          <p>{summary(d.metrics, lang)}</p>
+          <p>{mixed(summary(d.metrics, lang))}</p>
           {directions.map((dir) => (
             <p key={dir}>
               <strong>
                 {sideText(dir)} · {stageText(d.states[dir].stage)}
               </strong>{" "}
               &nbsp;{" "}
-              {description(
-                dir,
-                d.states[dir],
-                effective(d.settings, d.states[dir], d.bars["1h"]),
-                lang,
-                d.symbol,
+              {mixed(
+                description(
+                  dir,
+                  d.states[dir],
+                  effective(d.settings, d.states[dir], d.bars["1h"]),
+                  lang,
+                  d.symbol,
+                ),
               )}
             </p>
           ))}
           {d.settings.position ? (
-            <b>{risk(d.settings, d.price, lang, d.symbol)}</b>
+            <b>{mixed(risk(d.settings, d.price, lang, d.symbol))}</b>
           ) : (
             <button className="primary" onClick={configure}>
               {t("app.addMyPosition")}
@@ -417,7 +433,7 @@ function Market({
                   className={frame === x ? "selected" : ""}
                   onClick={() => select(x)}
                 >
-                  {x}
+                  <bdi dir="ltr">{x}</bdi>
                 </button>
               ))}
             </div>
@@ -451,7 +467,9 @@ function Market({
               const [, name, tip] = columns.find((x) => x[0] === key)!;
               return (
                 <span key={key} title={tip}>
-                  {name} <b>{m[key] == null ? "—" : fmt(m[key])}</b>
+                  <bdi dir="ltr">
+                    {name} <b>{m[key] == null ? "—" : fmt(m[key])}</b>
+                  </bdi>
                 </span>
               );
             })}
@@ -529,12 +547,14 @@ function Market({
                   {sideText(x)} · {stageText(d.states[x].stage)}
                 </b>
                 <br />
-                {description(
-                  x,
-                  d.states[x],
-                  effective(d.settings, d.states[x], d.bars["1h"]),
-                  lang,
-                  d.symbol,
+                {mixed(
+                  description(
+                    x,
+                    d.states[x],
+                    effective(d.settings, d.states[x], d.bars["1h"]),
+                    lang,
+                    d.symbol,
+                  ),
                 )}
               </p>
             ))}
@@ -662,14 +682,15 @@ function App({
           window.Notification?.permission === "granted"
         )
           void notify(
-            (n.symbol ? pair(n.symbol).label + " · " : "") + n.title,
+            mixed((n.symbol ? pair(n.symbol).label + " · " : "") + n.title),
             {
               data: n.symbol ? "/market/" + n.symbol : "/dashboard",
               icon: "/icon-192.png",
-              body:
+              body: mixed(
                 (n.symbol
                   ? fmt(n.price) + " " + pair(n.symbol).quote + " · "
                   : "") + n.body,
+              ),
               tag: preference + n.symbol + n.title + n.time,
             },
           );

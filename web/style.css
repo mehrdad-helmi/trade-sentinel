@@ -414,7 +414,6 @@ html[dir="rtl"] td:first-child {
   right: 0;
   text-align: right;
 }
-html[dir="rtl"] td:not(:first-child),
 input[type="number"] {
   direction: ltr;
 }
@@ -902,4 +901,25 @@ main > article + article {
 .latest-hour {
   margin-block: 5px 10px;
   display: block;
+}
+
+.check-label {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+.row .check-value {
+  display: block;
+  margin-inline-start: auto;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.row .check-value bdi,
+.setup-reference bdi {
+  white-space: nowrap;
+}
+html[dir="rtl"] .ohlc {
+  display: block;
+}
+html[dir="rtl"] .row > svg {
+  flex-shrink: 0;
 }

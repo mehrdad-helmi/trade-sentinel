@@ -240,7 +240,7 @@ export default {
     "اختلاف میانگین متحرک سریع و کند. عدد مثبت یعنی میانگین سریع بالاتر است.",
   "app.fib50": "فیبوناچی ۵۰٪",
   "app.fib618": "فیبوناچی ۶۱٫۸٪",
-  "app.from": "٪ فاصله تا",
+  "app.from": "فاصله تا",
   "app.hourlyClose": "بسته شدن یک‌ساعته",
   "app.howMuchOfTheHighTo":
     "نسبت اندازهٔ بدنهٔ کندل به کل دامنهٔ آن. جهت کندل هم مهم است.",
@@ -390,7 +390,7 @@ export default {
   "tools.closeNow": "بستن در قیمت فعلی",
   "tools.closingNowWouldRealize": "نتیجهٔ بستن موقعیت در این لحظه",
   "tools.completedTrades": "معاملهٔ بسته‌شده",
-  "tools.compoundedReturn": "٪ · بازده مرکب",
+  "tools.compoundedReturn": "· بازده مرکب",
   "tools.confirmations": "تأیید ·",
   "tools.copyPosition":
     "مقادیر را از موقعیت {base}/{quote} در نوبیتکس وارد کنید و پس از هر تغییر به‌روز کنید. با غیرفعال کردن پایش و ذخیره، اطلاعات موقعیت از برنامه حذف می‌شود.",
@@ -402,7 +402,7 @@ export default {
     " هر ۱۰ {quote} تغییر قیمت، سود و زیان ناخالص را به این میزان تغییر می‌دهد · ",
   "tools.entry": "ورود",
   "tools.entryPrice": "قیمت ورود · {quote}",
-  "tools.assetAt": "{base} با ورود",
+  "tools.assetAt": "با ورود",
   "tools.exchangeLiquidationPrice": "قیمت لیکویید در صرافی",
   "tools.exit": "خروج",
   "tools.exitPrice": "قیمت خروج",
@@ -417,7 +417,7 @@ export default {
   "tools.hypotheticalLeverageOnlyYourExchangeMay":
     "ضریب فرضی است و سقف مجاز صرافی ممکن است متفاوت باشد. احتمال دارد موقعیت پیش از رسیدن به قیمت انتخابی لیکویید شود.",
   "tools.largestDeclineBetweenClosedTrades":
-    "٪ · بیشترین افت سرمایه بین معاملات بسته‌شده",
+    "· بیشترین افت سرمایه بین معاملات بسته‌شده",
   "tools.leverage": "ضریب ×",
   "tools.liquidationWarning": "آستانهٔ هشدار لیکویید · درصد",
   "tools.long": "لانگ",
@@ -438,7 +438,7 @@ export default {
   "tools.newMargin": "وجه تضمین جدید · {quote}",
   "tools.noCompletedTradesThereIsNo":
     "معامله‌ای بسته نشده است. امکان برآورد عملکرد وجود ندارد.",
-  "tools.ofMargin": "٪ از وجه تضمین",
+  "tools.ofMargin": "از وجه تضمین",
   "tools.off": "خاموش",
   "tools.opened": "زمان ورود",
   "tools.oppositeTrigger": "سطح فعال‌سازی جهت مخالف",
@@ -475,17 +475,17 @@ export default {
     " این مبلغ از ماندهٔ تخمینی وجه تضمین بیشتر است.",
   "tools.thisPathReachesTheNewLiquidation":
     "قیمت ابتدا به سطح لیکویید جدید می‌رسد.",
-  "tools.toEnteredLiquidationAt": "٪ فاصله تا لیکویید در",
+  "tools.toEnteredLiquidationAt": "فاصله تا لیکویید در",
   "tools.toLiquidation": "فاصله تا لیکویید",
-  "tools.toNewLiquidation": "٪ تا لیکویید جدید فاصله دارید.",
+  "tools.toNewLiquidation": "تا لیکویید جدید فاصله دارید.",
   "tools.questionMark": "؟",
   "tools.upTo20PricesCrossingsUse":
     "حداکثر ۲۰ قیمت وارد کنید. ممکن است نوسان‌های کوتاه بین دو بررسی ثبت نشوند.",
-  "tools.usdt": " {quote}.",
-  "tools.usdtA1AdverseMoveCosts": "{quote} · زیان با حرکت یک درصدی خلاف جهت",
+
+  "tools.usdtA1AdverseMoveCosts": "· زیان با حرکت یک درصدی خلاف جهت",
   "tools.usdtBeforeCostsStayingFlatLeaves":
-    "{quote} پیش از هزینه‌هاست. اگر موقعیت جدیدی باز نکنید، تغییرات بعدی {base} روی این معامله اثری ندارد.",
-  "tools.usdtCombined": "{quote} · مجموع دو معامله",
+    "پیش از هزینه‌هاست. اگر موقعیت جدیدی باز نکنید، تغییرات بعدی {base} روی این معامله اثری ندارد.",
+  "tools.usdtCombined": "· مجموع دو معامله",
   "tools.usdtEstimatesForTheFullPosition":
     "برآوردها برای کل موقعیت و به {quote} هستند. کارمزد، هزینهٔ تمدید و لغزش قیمت لحاظ نشده است. فاصله تا لیکویید بر اساس قیمت واردشده محاسبه می‌شود و ممکن است با صرافی فرق داشته باشد.",
   "tools.fullSizeHint":

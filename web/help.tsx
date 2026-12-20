@@ -1,3 +1,4 @@
+import { mixed } from "./bidi";
 import { helpTable } from "./helpTable";
 import { useEffect, useRef, useState } from "react";
 import { BookOpen } from "lucide-react";
@@ -45,7 +46,9 @@ export function Welcome({ open }: { open: () => void }) {
 function inline(line: string) {
   return line
     .split(/\*\*(.*?)\*\*/g)
-    .map((text, i) => (i % 2 ? <strong key={i}>{text}</strong> : text));
+    .map((text, i) =>
+      i % 2 ? <strong key={i}>{mixed(text)}</strong> : mixed(text),
+    );
 }
 function block(text: string, key: number) {
   if (text.startsWith("### ")) return <h3 key={key}>{text.slice(4)}</h3>;

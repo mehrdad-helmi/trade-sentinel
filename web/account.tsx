@@ -1,3 +1,4 @@
+import { mixed } from "./bidi";
 import { initialPair } from "../src/pairs";
 import {
   createContext,
@@ -19,6 +20,7 @@ export function useCopy() {
   const copy = i18n(useContext(Locale), useContext(MarketContext));
   return {
     ...copy,
+    t: (...args: Parameters<typeof copy.t>) => mixed(copy.t(...args)),
     sideText: (s: Side) => copy.t(s),
     stageText: (s: Stage) => copy.t(s),
     stamp: (time: number) =>
@@ -328,7 +330,8 @@ export function Telegram({ d }: { d: Dashboard }) {
       {d.chatSuffix ? (
         <>
           <p>
-            {t("account.privateChatEndingIn")} <bdi>{d.chatSuffix}</bdi>
+            {t("account.privateChatEndingIn")}{" "}
+            <bdi dir="ltr">{d.chatSuffix}</bdi>
           </p>
           <button
             type="button"

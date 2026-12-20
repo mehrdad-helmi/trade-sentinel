@@ -18,6 +18,10 @@ ETH/USDT keeps your existing data and stays monitored. Opening another market pr
 2. Open **Market → Strategy** to review the two price levels, enter a position if you have one and save your alerts. You can use every market tool without a position.
 3. Use **Technical** for the underlying numbers and **Backtest** to replay your saved rules. Return here through **Help** at any time.
 
+### Reading comparisons
+
+In both languages, read each numeric comparison from left to right. In **18% / 60%**, the candle body is 18% and the minimum is 60%. A range such as **50–70** starts with the lower value. Sizes, currencies and leverage stay together, for example **0.35 ETH** and **4×**.
+
 ### Your account
 
 Choose English or Persian before creating an account. Enter your display name, username and password. Sign in later with the last two. Your saved language returns on login. Change it in the header or Settings to update the interface and future alerts.

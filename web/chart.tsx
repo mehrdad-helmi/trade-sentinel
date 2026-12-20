@@ -102,7 +102,9 @@ export default function Chart({
         {t("chart.o")} {decimal(current.open)} · {t("chart.h")}{" "}
         {decimal(current.high)} · {t("chart.l")} {decimal(current.low)} ·{" "}
         {t("chart.c")} {decimal(current.close)} · {t("chart.vol")}{" "}
-        {current.volume.toFixed(4)} {base}
+        <bdi dir="ltr">
+          {current.volume.toFixed(4)} {base}
+        </bdi>
       </small>
       <div dir="ltr" className="plot" ref={ref} />
     </>

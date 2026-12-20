@@ -236,7 +236,7 @@ export default {
     "Fast minus slow moving average. Positive values put the fast average above the slow one.",
   "app.fib50": "Fib 50%",
   "app.fib618": "Fib 61.8%",
-  "app.from": "% from",
+  "app.from": "from",
   "app.hourlyClose": "Hourly close",
   "app.howMuchOfTheHighTo":
     "How much of the high-to-low range was covered between open and close. Direction matters too.",
@@ -387,7 +387,7 @@ export default {
   "tools.closeNow": "Close now",
   "tools.closingNowWouldRealize": "Closing now would realize",
   "tools.completedTrades": "completed trades",
-  "tools.compoundedReturn": "% · Compounded return",
+  "tools.compoundedReturn": "· Compounded return",
   "tools.confirmations": "confirmations ·",
   "tools.copyPosition":
     "Copy these numbers from {base}/{quote} in Nobitex. Update them manually after any change. Turning monitoring off and saving removes this position.",
@@ -398,7 +398,7 @@ export default {
   "tools.grossChange": " Each 10 {quote} move changes gross profit by ",
   "tools.entry": "Entry",
   "tools.entryPrice": "Entry price · {quote}",
-  "tools.assetAt": "{base} at",
+  "tools.assetAt": "at",
   "tools.exchangeLiquidationPrice": "Exchange liquidation price",
   "tools.exit": "Exit",
   "tools.exitPrice": "Exit price",
@@ -413,7 +413,7 @@ export default {
   "tools.hypotheticalLeverageOnlyYourExchangeMay":
     "Hypothetical leverage only. Your exchange may offer different limits. A trade could be liquidated before reaching the selected price.",
   "tools.largestDeclineBetweenClosedTrades":
-    "% · Largest decline between closed trades",
+    "· Largest decline between closed trades",
   "tools.leverage": "Leverage ×",
   "tools.liquidationWarning": "Liquidation warning %",
   "tools.long": "Long",
@@ -434,7 +434,7 @@ export default {
   "tools.newMargin": "New margin · {quote}",
   "tools.noCompletedTradesThereIsNo":
     "No completed trades. There is no performance estimate.",
-  "tools.ofMargin": "% of margin",
+  "tools.ofMargin": "of margin",
   "tools.off": "Off",
   "tools.opened": "Opened",
   "tools.oppositeTrigger": "Opposite trigger",
@@ -472,17 +472,17 @@ export default {
     " This exceeds the estimated remaining margin.",
   "tools.thisPathReachesTheNewLiquidation":
     "This path reaches the new liquidation level first.",
-  "tools.toEnteredLiquidationAt": "% to entered liquidation at",
+  "tools.toEnteredLiquidationAt": "to entered liquidation at",
   "tools.toLiquidation": "To liquidation",
-  "tools.toNewLiquidation": "% to new liquidation.",
+  "tools.toNewLiquidation": "to new liquidation.",
   "tools.questionMark": "?",
   "tools.upTo20PricesCrossingsUse":
     "Up to 20 prices. Crossings use sampled prices and can miss brief spikes.",
-  "tools.usdt": " {quote}.",
-  "tools.usdtA1AdverseMoveCosts": "{quote} · A 1% adverse move costs",
+
+  "tools.usdtA1AdverseMoveCosts": "· A 1% adverse move costs",
   "tools.usdtBeforeCostsStayingFlatLeaves":
-    "{quote} before costs. Staying flat leaves no further {base} exposure.",
-  "tools.usdtCombined": "{quote} · Combined",
+    "before costs. Staying flat leaves no further {base} exposure.",
+  "tools.usdtCombined": "· Combined",
   "tools.usdtEstimatesForTheFullPosition":
     "{quote} estimates for the full position before fees, borrowing costs and slippage. Liquidation distance uses the manually entered price. Actual account values can differ.",
   "tools.fullSizeHint":

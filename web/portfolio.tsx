@@ -1,3 +1,4 @@
+import { mixed } from "./bidi";
 import { Line } from "./line";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { Star, ArrowUpRight } from "lucide-react";
@@ -157,11 +158,11 @@ export function Board({
               <Gain value={v.missing ? null : v.profit} />
             </h2>
             <small>
-              {t("margin")} <bdi>{fmt(v.margin)}</bdi> ·{" "}
+              {t("margin")} <bdi dir="ltr">{fmt(v.margin)}</bdi> ·{" "}
               {v.missing ? (
                 t("incomplete")
               ) : (
-                <bdi>{fmt((100 * v.profit) / v.margin)}%</bdi>
+                <bdi dir="ltr">{fmt((100 * v.profit) / v.margin)}%</bdi>
               )}
             </small>
           </article>
@@ -175,15 +176,18 @@ export function Board({
             <div>
               {link(r)}
               <small>
-                {t(r.position.side)} · {r.position.leverage}× ·{" "}
-                {fmt(r.position.size)} {pair(r.symbol).base}
+                {t(r.position.side)} ·{" "}
+                <bdi dir="ltr">{r.position.leverage}×</bdi> ·{" "}
+                <bdi dir="ltr">
+                  {fmt(r.position.size)} {pair(r.symbol).base}
+                </bdi>
               </small>
             </div>
             <div>
               <small>
                 {t("tools.entry")} / {t("price")}
               </small>
-              <bdi>
+              <bdi dir="ltr">
                 {fmt(r.position.entry)} / {r.price ? fmt(r.price) : "—"}
               </bdi>
             </div>
@@ -195,12 +199,14 @@ export function Board({
               <small>{t("profit")}</small>
               <Gain value={r.profit} />{" "}
               {r.profit !== null && (
-                <bdi>({fmt((100 * r.profit) / r.position.margin)}%)</bdi>
+                <bdi dir="ltr">
+                  ({fmt((100 * r.profit) / r.position.margin)}%)
+                </bdi>
               )}
             </div>
             <div className={r.gap !== null && r.gap <= r.warning ? "bad" : ""}>
               <small>{t("liquidation")}</small>
-              <bdi>
+              <bdi dir="ltr">
                 {fmt(r.position.liquidation)} ·{" "}
                 {r.gap === null ? t("app.paused") : fmt(r.gap) + "%"}
               </bdi>
@@ -249,9 +255,11 @@ export function Board({
             <div key={r.symbol} className="levelrow">
               {link(r)}
               <small>
-                {r.prices.length
-                  ? r.prices.map(fmt).join(" · ")
-                  : t("noAlerts")}
+                {r.prices.length ? (
+                  <bdi dir="ltr">{r.prices.map(fmt).join(" · ")}</bdi>
+                ) : (
+                  t("noAlerts")
+                )}
                 {r.muted ? " · " + t("muted") : ""}
               </small>
               {r.support && r.level && (
@@ -270,7 +278,7 @@ export function Board({
               <small>
                 {m.symbol && pair(m.symbol).label} · {stamp(m.time)}
               </small>
-              {m.title}
+              {mixed(m.title)}
             </div>
           ))}
           {!data.messages.length && <p>{t("emptyMessages")}</p>}
@@ -369,11 +377,13 @@ export function Inbox({
           </section>
           {m.symbol && (
             <button className="jump" onClick={() => select(m.symbol)}>
-              {pair(m.symbol).label} · {fmt(m.price)}
+              <bdi dir="ltr">
+                {pair(m.symbol).label} · {fmt(m.price)}
+              </bdi>
             </button>
           )}{" "}
-          <strong>{m.title}</strong>
-          <p>{m.body}</p>
+          <strong>{mixed(m.title)}</strong>
+          <p>{mixed(m.body)}</p>
         </div>
       ))}
     </article>
@@ -509,7 +519,7 @@ function System() {
           fields.map((k) => (
             <div key={k}>
               <small>{t(k)}</small>
-              <bdi>
+              <bdi dir="ltr">
                 {k === "stream"
                   ? t(v[k] ? "app.live" : "app.paused")
                   : fmt(v[k])}
