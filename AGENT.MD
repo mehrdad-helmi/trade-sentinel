@@ -5,7 +5,7 @@ Read only the relevant topics below. Follow the current task and verify behavior
 - Keep multi-market monitoring read-only. Never submit orders or request exchange credentials.
 - Localize every feature in English and Persian, including errors and notifications. Explain user-facing changes in both Markdown guides in the same commit.
 - Keep accounts isolated. Never commit secrets, live data or personal trading examples.
-- Run `pnpm test` and `pnpm build` before delivery. **Use `staging` for phases 1–5. Never push or merge these phases into `main`, which deploys automatically.** Push only finished, authorized changes. Leave deployment files and infrastructure alone unless explicitly requested.
+- Run `pnpm test` and `pnpm build` before delivery. Push only finished, authorized changes. Pushes to `staging` deploy to staging and pushes to `main` deploy to production. Leave deployment files and infrastructure alone unless explicitly requested.
 
 | Task | Read |
 | --- | --- |

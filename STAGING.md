@@ -1,6 +1,6 @@
 # Chita Trade staging
 
-[staging.chita.pro](https://staging.chita.pro) runs the latest successful release from `staging`. Push tested commits to that branch. Keep development phases off `main`, which deploys [production](PRODUCTION.md).
+[staging.chita.pro](https://staging.chita.pro) runs the latest successful release from `staging`. To promote an approved release, merge it into `main` and push. This triggers the [production deployment](PRODUCTION.md).
 
 ## Release path
 
