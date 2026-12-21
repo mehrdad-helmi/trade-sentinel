@@ -157,3 +157,54 @@ export function Help() {
     </div>
   );
 }
+
+export function Release() {
+  const { lang, t } = useCopy();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [failed, fail] = useState(false);
+  const topic = guides[lang].find((c) => c.title === t("lens.changes"))!;
+  useEffect(() => {
+    const d = ref.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  const nextVersion = topic.blocks.findIndex(
+    (x, i) => i > 0 && x.startsWith("### "),
+  );
+  async function close() {
+    try {
+      await post("release");
+      ref.current?.close();
+    } catch {
+      if (failed) ref.current?.close();
+      else fail(true);
+    }
+  }
+  return (
+    <dialog
+      className="release"
+      aria-labelledby="release-title"
+      ref={ref}
+      onCancel={(e) => {
+        e.preventDefault();
+        void close();
+      }}
+    >
+      <h2 id="release-title">{t("lens.new")}</h2>
+      <div className="release-body">
+        {topic.blocks
+          .slice(0, nextVersion < 0 ? undefined : nextVersion)
+          .map(block)}
+      </div>
+      {failed && <p className="bad">{t("account.requestFailedPleaseRetry")}</p>}
+      <footer>
+        <span>
+          {t("page.Help")} · {t("lens.changes")}
+        </span>
+        <button className="primary" onClick={close}>
+          {t("lens.close")}
+        </button>
+      </footer>
+    </dialog>
+  );
+}

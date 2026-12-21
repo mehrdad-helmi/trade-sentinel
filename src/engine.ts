@@ -93,7 +93,7 @@ export function indicators(bars: Bar[], seconds: number) {
         ? i
         : -1,
     )
-    .filter((i) => i >= bars.length - 40);
+    .filter((i) => i >= Math.max(14, bars.length - 40));
   const [a, b] = peaks.slice(-2);
   const [i, j] = bars
     .map((c, k) =>
@@ -254,9 +254,21 @@ export function replay(
     const m = metric(f, bars.slice(-360));
     const recent = bars.slice(-3);
     const active = state.stage === "Breakout" || state.stage === "Retest";
+
+    // A confirmed setup keeps its own invalidation even as new breakout levels move.
+    const locked = state.locked;
+    const confirmedStop =
+      state.stage === "Confirmed" && locked
+        ? levels(locked, side).stop
+        : undefined;
+    const invalidating =
+      confirmedStop !== undefined && sign(side) * (c.close - confirmedStop) < 0;
     const config =
-      active && state.locked ? state.locked : strategy(opts, bars.slice(0, -1));
+      locked && (active || invalidating)
+        ? locked
+        : strategy(opts, bars.slice(0, -1));
     const limits = levels(config, side);
+    if (confirmedStop !== undefined) limits.stop = confirmedStop;
     const r =
       side === "Long"
         ? limits

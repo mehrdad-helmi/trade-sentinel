@@ -183,3 +183,22 @@ it("stores positive short prices and the actual locked adaptive threshold", () =
     level: 1500,
   });
 });
+
+it("keeps the confirmed stop when the next setup has a different reference", () => {
+  const end = 301 * 3600;
+  const h = {
+    "1h": [...series, bar(end - 3600, 1460, 1459)],
+    "15m": [],
+  } as unknown as History;
+  const state: State = {
+    stage: "Confirmed",
+    locked: { ...defaults(1473.36), mode: "Adaptive" },
+  };
+  const result = replay(h, end, 1300, state, end - 3600);
+  expect(result.state.invalidation).toMatchObject({
+    level: 1473.36,
+    price: 1460,
+    time: end,
+  });
+  expect(result.state.invalidation?.stop).toBeCloseTo(1463.54, 2);
+});

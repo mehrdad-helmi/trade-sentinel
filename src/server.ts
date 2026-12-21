@@ -1,3 +1,14 @@
+import { experiment } from "./lab.ts";
+import {
+  basic,
+  version,
+  horizons,
+  relative,
+  series,
+  type Depth,
+} from "./lens.ts";
+import { book } from "./logbook.ts";
+import { rank, depth, type RadarRow } from "./radar.ts";
 import { quiet } from "./portfolio.ts";
 import { statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -70,6 +81,11 @@ const store = workspaces(db),
   data = feed(journal),
   cpu = compute();
 const markets = new Map<string, Partial<Dashboard>>();
+const log = book(db);
+let radar: RadarRow[] = [],
+  radarTime = 0,
+  depthBusy = false;
+const books = new Map<string, Depth>();
 let available = store.list();
 const reset = (): Record<Side, State> => ({
   Long: { stage: "Watching" },
@@ -162,6 +178,16 @@ for (const path of [
   api.get(path, async (req, res) =>
     res.type("text/html; charset=utf-8").send(shell),
   );
+api.get("/api/radar", async () => ({ rows: radar, time: radarTime }));
+api.get("/api/paper", async (req) =>
+  log.recent(who(req), String((req.query as any).symbol)),
+);
+api.post("/api/release", async (req) => {
+  const uid = who(req);
+  log.dismiss(uid, version);
+  push(uid);
+  return { ok: true };
+});
 api.get("/api/markets", async () => ({ symbols: available }));
 const bot = telegramBot(TELEGRAM_TOKEN, users, push);
 const hub = center(db);
@@ -179,7 +205,11 @@ function rows(uid: number): Row[] {
       clock() - w.asOf < 45 &&
       clock() - w.asOf >= 0;
     const current = (side: Side) =>
-      s && w && m?.bars ? effective(s, w.states[side], m.bars["1h"]) : s;
+      s && w && m?.bars
+        ? effective(s, w.states[side], m.bars["1h"])
+        : s?.mode === "Adaptive"
+          ? undefined
+          : s;
     return {
       symbol,
       star: !!r.star,
@@ -316,6 +346,27 @@ function reports() {
   }
 }
 
+function overview(symbol: string) {
+  const rows = clock() - radarTime < 45 ? radar : [];
+  const peers = rows.filter((r) => pair(r.symbol).quote === pair(symbol).quote);
+  const a = rows.find((r) => r.symbol === symbol),
+    b = rows.find(
+      (r) => pair(r.symbol).base === pair(symbol).base && r.symbol !== symbol,
+    );
+  const anchor = rows.find((r) => r.symbol === "USDTIRT");
+  return {
+    breadth: peers.length
+      ? (100 * peers.filter((r) => r.change > 0).length) / peers.length
+      : undefined,
+    quoteGap:
+      a && b && anchor
+        ? 100 *
+          ((symbol.endsWith("IRT") ? a.price / b.price : b.price / a.price) /
+            anchor.price -
+            1)
+        : undefined,
+  };
+}
 function snapshot(uid: number, symbol: string) {
   const profile = users.profile(uid),
     work = store.read(uid, symbol);
@@ -327,6 +378,12 @@ function snapshot(uid: number, symbol: string) {
     history: work?.history.map((n) => localize(n, profile.language)) ?? [],
     profile,
     showHelp: users.needsHelp(uid),
+    release: log.seen(uid) !== version,
+    depth:
+      clock() - (books.get(symbol)?.time ?? 0) < 60
+        ? books.get(symbol)
+        : undefined,
+    ...overview(symbol),
     ...bot.info(uid),
   };
 }
@@ -435,7 +492,16 @@ api.post("/api/settings", async (req, res) => {
       lastReport: clock(),
     };
   try {
-    const settings = validate(req.body as Settings);
+    const input = req.body as Settings;
+    const settings = validate(
+      input.mode === "Adaptive"
+        ? {
+            ...input,
+            level: work.settings.level,
+            support: work.settings.support,
+          }
+        : input,
+    );
     const changed = (
       [
         "level",
@@ -460,6 +526,11 @@ api.post("/api/settings", async (req, res) => {
       ...(changed ? { states: reset(), asOf: 0 } : {}),
       lastReport: clock(),
     });
+    if (
+      changed ||
+      JSON.stringify(settings.plan) !== JSON.stringify(work.settings.plan)
+    )
+      log.reset(uid, symbol, clock());
     push(uid, symbol);
     schedule(symbol);
     return { ok: true };
@@ -518,7 +589,7 @@ api.post("/api/backtest", async (req, res) => {
     body > 100 ||
     hours < 1 ||
     hours > 48 ||
-    ![1, 4, 8, 12, 24].includes(hold) ||
+    ![1, 4, 8, 12, 24, 48, 96, 168].includes(hold) ||
     !Number.isFinite(cost) ||
     cost < 0 ||
     cost > 5 ||
@@ -559,6 +630,27 @@ api.post("/api/backtest", async (req, res) => {
       target,
       split,
     });
+    const { frame, funding = 0 } = req.body as any;
+    if (frame !== undefined) {
+      if (
+        !horizons.includes(frame) ||
+        !Number.isFinite(funding) ||
+        funding < 0 ||
+        funding > 10
+      )
+        return res.code(400).send({ error: "invalidTest" });
+      result.comparison = await experiment({
+        history: h,
+        frame,
+        plan: work.settings.plan ?? basic,
+        cost,
+        funding,
+        side,
+        start: end - days * 86400,
+        end,
+        hold,
+      });
+    }
     const { start, total, drawdown, winRate, sample, average, factor, reward } =
       result;
     hub.saveTest(who(req), {
@@ -682,6 +774,12 @@ function evaluateUser(
       if (resume && now - e.time < 120) out.push(n);
     }
   }
+  const studies = markets.get(symbol)?.studies;
+  if (studies) {
+    const fresh = log.scan(uid, symbol, s, studies, price, now, resume);
+    notices.push(...fresh);
+    out.push(...fresh);
+  }
   let lastReport = work.lastReport;
   if (s.summary && now - lastReport >= s.summary * 60) {
     const report = (lang: Language, body: string) => {
@@ -735,6 +833,8 @@ function needed() {
   return [
     ...new Set([
       ...store.monitored(),
+      "BTCUSDT",
+      "ETHUSDT",
       ...[...io.sockets.sockets.values()].map((s) => String(s.data.symbol)),
     ]),
   ].filter((s) => available.includes(s));
@@ -747,6 +847,13 @@ async function discover() {
     if (stopping || raw.status !== "ok" || !raw.stats) return;
     const found = catalog(raw.stats);
     if (!found.size) return;
+    radar = rank(raw.stats, clock() - radarTime < 45 ? radar : []);
+    radarTime = clock();
+    if (
+      Array.from(found.values()).filter(Boolean).length === available.length &&
+      available.every((s) => found.get(s))
+    )
+      return;
     store.refresh(found);
     available = store.list();
     for (const s of io.sockets.sockets.values()) {
@@ -864,10 +971,11 @@ async function update(symbol: string) {
     bars["15m"].at(-1)!.time + 900,
   );
   const started = performance.now();
-  const { metrics, results } =
+  const { metrics, results, studies } =
     unchanged && strategies.every((s) => s.asOf >= boundary && s.asOf <= now)
       ? {
           metrics: cached.metrics!,
+          studies: cached.studies,
           results: strategies.map(({ uid, states }) => ({
             uid,
             resume: true,
@@ -885,6 +993,29 @@ async function update(symbol: string) {
     bars,
     metrics,
     zones: areas,
+    studies,
+    context: ["BTCUSDT", "ETHUSDT"].flatMap((other) => {
+      const peer = markets.get(other);
+      if (
+        other === symbol ||
+        !peer?.bars ||
+        peer.status !== "Live" ||
+        now - peer.asOf! > 45 ||
+        pair(symbol).quote !== "USDT"
+      )
+        return [];
+      return [
+        {
+          symbol: other,
+          frames: Object.fromEntries(
+            horizons.map((f) => [
+              f,
+              relative(series(bars, f), series(peer.bars!, f)),
+            ]),
+          ),
+        },
+      ];
+    }),
     forming,
     status: "Live",
     asOf: now,
@@ -928,7 +1059,34 @@ for (const uid of store.ids(initialPair))
     !quiet(hub.prefs(uid), clock()) &&
       send(uid, i18n(users.profile(uid).language).t("bot.start"));
 tick();
-const catalogTimer = setInterval(discover, 300000),
+async function scanMarket() {
+  void discover();
+  if (depthBusy || stopping) return;
+  const viewed = [
+    ...new Set(
+      [...io.sockets.sockets.values()].map((s) => String(s.data.symbol)),
+    ),
+  ];
+  const symbol = viewed
+    .filter((s) => nowAge(s) > 25)
+    .sort((a, b) => nowAge(b) - nowAge(a))[0];
+  function nowAge(s: string) {
+    return clock() - (books.get(s)?.time ?? 0);
+  }
+  if (!symbol || !available.includes(symbol) || running.size > 5) return;
+  depthBusy = true;
+  try {
+    const raw = await request(
+      new URL("https://apiv2.nobitex.ir/v3/orderbook/" + symbol),
+    );
+    const info = depth(raw, clock());
+    if (info) books.set(symbol, info);
+  } catch {
+  } finally {
+    depthBusy = false;
+  }
+}
+const catalogTimer = setInterval(scanMarket, 10000),
   timer = setInterval(tick, 10000);
 async function shutdown() {
   if (stopping) return;

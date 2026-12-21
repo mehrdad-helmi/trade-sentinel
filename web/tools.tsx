@@ -1,3 +1,5 @@
+import { Choices, Results } from "./lens";
+import { basic, horizons } from "../src/lens";
 import { Skeleton } from "./Skeleton";
 import { mixed } from "./bidi";
 import { Line } from "./line";
@@ -47,16 +49,20 @@ function field(
 }
 export function SettingsPanel({
   symbol,
+  auto,
   s,
   done,
 }: {
   symbol: string;
+  auto?: string;
   s: Settings;
   done: () => void;
 }) {
   const { t, errorText } = useCopy();
   const [active, setActive] = useState(!!s.position),
     [error, setError] = useState("");
+  const [mode, chooseMode] = useState(s.mode ?? "Manual"),
+    [plan, setPlan] = useState(s.plan ?? basic);
   const p = s.position;
   return (
     <form
@@ -67,6 +73,7 @@ export function SettingsPanel({
         try {
           await post("settings", {
             symbol,
+            plan,
             mode: form.get("mode"),
             muted: form.has("muted"),
             alignment: form.has("alignment"),
@@ -183,7 +190,7 @@ export function SettingsPanel({
         </article>
         <article className="wide">
           <h3>{t("tools.strategySettings")}</h3>
-          <Config settings={s} />
+          <Config settings={s} changed={chooseMode} />
           <div className="strategy-filters">
             <label>
               <span>
@@ -213,10 +220,22 @@ export function SettingsPanel({
               </span>
             </label>
           </div>
-          <p>{t("tools.resistanceIsTheCeilingBuyersNeed")}</p>
-          <div className="form">
+          {mode === "Adaptive" ? (
+            <p>
+              {t("lens.newLevels")} <bdi dir="ltr">{auto ?? "—"}</bdi>
+            </p>
+          ) : (
+            <p>{t("tools.resistanceIsTheCeilingBuyersNeed")}</p>
+          )}
+          <fieldset
+            className="form"
+            hidden={mode === "Adaptive"}
+            disabled={mode === "Adaptive"}
+          >
             {field("level", t("tools.longResistance"), s.level || undefined)}
             {field("support", t("tools.shortSupport"), s.support || undefined)}
+          </fieldset>
+          <div className="form">
             {field(
               "volume",
               t("tools.minimumVolumeAverage"),
@@ -228,6 +247,7 @@ export function SettingsPanel({
             {field("hours", t("tools.hoursToConfirm"), s.hours, 1, 48)}
           </div>
           <p>{t("tools.higherVolumeAndBodyThresholdsFilter")}</p>
+          <Choices value={plan} change={setPlan} />
           {error && (
             <p role="alert" className="bad">
               {errorText(error)}
@@ -461,7 +481,13 @@ export function PositionPanel({ d, p }: { d: Dashboard; p: Position }) {
     </>
   );
 }
-function Config({ settings }: { settings: Settings }) {
+function Config({
+  settings,
+  changed,
+}: {
+  settings: Settings;
+  changed?: (m: NonNullable<Settings["mode"]>) => void;
+}) {
   const { t } = useCopy();
   const [mode, set] = useState(settings.mode ?? "Manual");
   return (
@@ -472,7 +498,11 @@ function Config({ settings }: { settings: Settings }) {
           <select
             name="mode"
             value={mode}
-            onChange={(e) => set(e.target.value as typeof mode)}
+            onChange={(e) => {
+              const m = e.target.value as typeof mode;
+              set(m);
+              changed?.(m);
+            }}
           >
             {modes.map((m) => (
               <option key={m} value={m}>
@@ -548,6 +578,8 @@ export function Backtest({
                 await post("backtest", {
                   symbol,
                   side: f.get("side"),
+                  frame: f.get("frame"),
+                  funding: Number(f.get("funding")),
                   days: Number(f.get("days")),
                   hold: Number(f.get("hold")),
                   cost: Number(f.get("cost")) + Number(f.get("slippage")),
@@ -582,11 +614,20 @@ export function Backtest({
             <label>
               {t("tools.hoursHeld")}
               <select name="hold" defaultValue="4">
-                {[1, 4, 8, 12, 24].map((x) => (
+                {[1, 4, 8, 12, 24, 48, 96, 168].map((x) => (
                   <option key={x}>{x}</option>
                 ))}
               </select>
             </label>
+            <label>
+              {t("lens.research")}
+              <select name="frame" defaultValue="1h">
+                {horizons.map((f) => (
+                  <option key={f}>{f}</option>
+                ))}
+              </select>
+            </label>
+            {field("funding", t("lens.funding"), 0, 0, 10)}
             {field("cost", t("fees"), 0.15, 0, 5)}
             {field("slippage", t("slippage"), 0.05, 0, 5)}
             {field("stop", t("stop"), 0, 0, 99)}
@@ -612,6 +653,8 @@ export function Backtest({
       {busy && <Skeleton label={t("tools.replaying")} />}
       {result && (
         <>
+          <Results data={result.comparison} />
+          <h3>{t("lens.baseline")}</h3>
           <h3>
             {sideText(result.side)} · {result.count} {t("tools.confirmations")}{" "}
             {result.trades.length} {t("tools.completedTrades")}

@@ -68,7 +68,7 @@ Use **Market → Strategy** to mute a pair, including liquidation delivery. Inbo
 
 - **Manual** uses your fixed levels and the percentages described below.
 - **Hybrid** keeps your levels and adjusts the width around them. The band is one quarter of the previous 24 hours’ average true range, with a floor of 0.1% of the previous close and a cap of 40% of support. Breakout requires one band, retest uses both sides, and invalidation uses two bands in the opposite direction.
-- **Adaptive** also replaces your levels with the highest high and lowest low of the preceding 24 closed hourly candles. Both variable modes raise the volume multiple by up to 50% as volatility rises. Pending setups retain their original thresholds.
+- **Adaptive** uses nearby confirmed hourly pivots and prior 24-bar extremes instead of your manual prices. Both variable modes raise the volume multiple by up to 50% as volatility rises. Pending setups retain their original thresholds.
 - **Minimum hourly turnover** uses average close times volume over the previous 20 hourly bars in the quote currency. Zero disables it. The **Hourly trend agreement** switch requires the hourly EMA 20 above EMA 50 for longs or below it for shorts, alongside the existing 15-minute confirmation checks.
 
 ## Settings explained
@@ -242,3 +242,52 @@ This fictional exercise shows how to check an idea without placing a trade. The 
 After the first successful online load and setup, you can reopen the guide offline. Reconnect and press **Try again** for the dashboard. The service worker saves public app files only. It never saves positions, account responses or live prices. An already open dashboard can still show the last received values marked as paused.
 
 Installation does not enable background monitoring on your device. Browser notifications still require permission and an open app or tab. Connect Telegram to receive server alerts with Chita Trade closed.
+
+## Version history
+
+### 0.6.0 · Six timeframes and market scanner
+
+- **Overview** compares 5m, 15m, 1h, 4h, daily and weekly trends. Tap an interval to see what would change the current view.
+- **Price map** shows up to three support and resistance zones on each side. Tap a zone for its evidence. Adaptive mode keeps your manual prices separate and hides their inputs. Expired setups no longer show an active pullback.
+- **Scenarios** compare upside, downside and sideways moves. Ten experimental strategies check momentum, trends, reversals, breakouts and range behaviour. “Why?” explains conflicts and quality scores.
+- **Positions** show estimated exits, costs, loss budget, liquidation buffer, trailing references, reversal conditions and a partial exit simulator.
+- **Technical** adds trend and volatility gauges, moving averages, oscillators, volume, divergence, patterns, BTC/ETH comparisons, market breadth, quote differences and order book context.
+- **Chart layers** add indicators, levels, entry and liquidation, oscillator panes and pattern markers.
+- **Strategy** adds horizons, styles, risk preferences and optional event notifications. New alerts start off.
+- **Backtest** adds strategy comparison, later sample tests, simulated drawdowns, regime breakdowns and a forward paper journal.
+- **Dashboard** adds a sortable market scanner. Shared calculations and cached closed candles limit server work. All tools remain read-only.
+- **Help** keeps this history. The introduction appears once per account after dismissal. See the next chapter for examples and limitations.
+
+### 0.5.0 · Multi-market workspace
+
+Separate market settings and positions, favorites, portfolio, inbox, saved backtests, bilingual guides, mobile layout, installation and optional Persian numerals.
+
+## Using the six-timeframe analysis
+
+### Start with a question
+
+In Overview choose how long you intend to hold. A 5m rise during a 4h decline can be a short bounce. Check 1d and 1w before assuming the decline has ended. The weekly view combines seven complete daily sessions beginning Monday in Tehran. Missing periods and long moving averages with insufficient history show a dash. Market summaries and the original breakout card below the new analysis still use 1h and 15m.
+
+### Read a scenario
+
+For example, if the displayed trigger is 105, a high of 106 followed by a close of 104 does not activate the upside case. Check the close, target, invalidation and expiry. A target marked as estimated uses volatility when there is no suitable zone. Range scenarios last four bars. Setup windows span 4, 6, 8 or 12 bars according to style. The view refreshes each close. The journal tracks the first outstanding reference independently. The price map is anchored to that interval’s close. Distance uses the current sample. Strength counts reactions, volume and overlapping types of evidence. A new live price can already have crossed a zone.
+
+### Choose filters
+
+In Strategy open Analysis and alerts. Automatic selects a style per interval. Scalp emphasizes minutes, Intraday hours, Swing days and Long horizon weeks. Conservative adds ten points to the required score. Aggressive subtracts five and permits volatility spikes. Select the intervals used for agreement and paper monitoring. Select strategies and optionally allow countertrend setups. These controls affect the experimental analysis separately from the original breakout rules. Save changes. A change to analysis settings cancels pending journal entries. Additional notifications apply only to monitored pairs. Existing delivery, mute and cooldown rules apply.
+
+### Interpret the evidence
+
+Trend following checks directional persistence. Pullback checks a return across EMA20. Retest checks a prior channel break and lower volume. Momentum and compression breakouts check volume and range. Mean reversion checks a return inside the bands. Range and rejection patterns check proximity to pivots. A failed break checks a sweep and recovery. Divergence compares recent swing prices and RSI. Quality combines structure and agreement (20 each), trend and volume (15 each), momentum, zone quality and reward relative to risk (10 each). No score predicts a win rate. Price patterns including gaps, blocks, shoulders and flags are heuristic candidates. The profile allocates candle volume to typical prices, not individual trades. Correlation uses up to 60 matched log returns. The book is a recent sample of up to ten rows per side. These context measures are descriptive.
+
+### Simulate an exit
+
+Enter the full position size, fee per side, total accrued costs and an optional loss budget in quote currency. Enter the opening time in the device time zone. Tap an exit or move the price slider and choose a fraction. The simulator allocates costs proportionally. Return uses the corresponding share of margin. The trailing reference uses the best available extreme since entry within loaded history, or current price without an entry time. Stops are reference levels only. Check liquidation at the exchange. A reversal requires a separate opposite setup. It cannot guarantee recovery.
+
+### Compare and monitor
+
+Backtest runs the original test and a separate comparison over at most 300 recent available bars. The comparison enters at the next open, uses structural stops and targets, rounds holding time up to bars and deducts fees, slippage and daily cost. The original test uses its own exit fields. Individual patterns are measured separately from the combined filters. The last 20% is shown separately. Three later windows select the best prior mean with at least five trades. Returns are unleveraged. Sharpe and Sortino are per trade with zero benchmark. MAE and MFE use whole candle extremes, including the exit bar. P95 estimates drawdown from 300 deterministic resamples with replacement. Small or missing samples cannot establish reliability. Journal outcomes use sampled closes and later candle extremes with stop first when ambiguous, fee estimates only, no real fills. Gaps are unscored. Up to 1,500 recent records per pair and account are retained, with 600 loaded for the summary.
+
+### Scan markets
+
+In Dashboard search by symbol, sort by range, absolute change, activity or spread and tap a symbol. Compare turnover within a single currency. The scanner uses shared exchange summaries approximately every ten seconds subject to queue delays. It does not calculate all indicators for every listing. Open or monitor a pair for the full analysis.

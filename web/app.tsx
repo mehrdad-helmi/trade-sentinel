@@ -1,3 +1,7 @@
+import { Lens, Journal, Scanner, ClockPicker } from "./lens";
+import { weeks, type Horizon } from "../src/lens";
+import { strategy } from "../src/model";
+import { Release } from "./help";
 import { Skeleton } from "./Skeleton";
 import { mixed } from "./bidi";
 import { Board, Favorite, Inbox, Preferences, usePortfolio } from "./portfolio";
@@ -297,14 +301,16 @@ function Setup({ d, side }: { d: Dashboard; side: Side }) {
           </small>
         </section>
       ))}
-      <p>
-        {t("app.revisit")}{" "}
-        <bdi dir="ltr">
-          {fmt(r.low)}–{fmt(r.high)}
-        </bdi>{" "}
-        · {t("app.cancelOnHourlyClose")} {up ? t("below") : t("above")}{" "}
-        {fmt(r.stop)}. {t("app.checksShowCurrentValuesConfirmationAlso")}
-      </p>
+      {(state.stage === "Breakout" || state.stage === "Retest") && (
+        <p>
+          {t("app.revisit")}{" "}
+          <bdi dir="ltr">
+            {fmt(r.low)}–{fmt(r.high)}
+          </bdi>{" "}
+          · {t("app.cancelOnHourlyClose")} {up ? t("below") : t("above")}{" "}
+          {fmt(r.stop)}. {t("app.checksShowCurrentValuesConfirmationAlso")}
+        </p>
+      )}
     </>
   );
 }
@@ -358,20 +364,31 @@ function Alerts({ d }: { d: Dashboard }) {
 function Market({
   d,
   technical,
+  live: connected,
   configure,
 }: {
   d: Dashboard;
   technical: boolean;
+  live: boolean;
   configure: () => void;
 }) {
   const columns = useColumns(),
     { t, lang, stamp, sideText, stageText } = useCopy();
-  const [frame, select] = useState<Frame>("1h"),
+  const [frame, select] = useState<Horizon>("1h"),
     [side, choose] = useState<Side>("Long"),
     [live, toggle] = useState(true);
-  const f = d.forming[frame],
-    bars = d.bars[frame],
-    m = d.metrics[frame],
+  const weekly = frame === "1w",
+    f = weekly ? undefined : d.forming[frame],
+    bars = weekly ? weeks(d.bars["1d"]) : d.bars[frame],
+    m = weekly
+      ? {
+          close: bars.at(-1)?.close ?? NaN,
+          rsi: d.studies?.["1w"]?.stats.RSI,
+          macd: d.studies?.["1w"]?.stats.MACD,
+          atr: d.studies?.["1w"]?.stats.ATR,
+          vwap: d.studies?.["1w"]?.stats.VWAP,
+        }
+      : d.metrics[frame],
     r = levels(effective(d.settings, d.states[side], d.bars["1h"]), side);
   const delta = 100 * (d.price / r.level - 1);
   return (
@@ -393,6 +410,13 @@ function Market({
           {stamp(d.asOf)} · {t("app.tehran")}
         </small>
       </section>
+      <Lens
+        live={connected}
+        d={d}
+        technical={technical}
+        frame={frame}
+        set={select}
+      />
       {!technical && (
         <article className="brief">
           <b>{t("app.whatSHappening")}</b>
@@ -427,46 +451,50 @@ function Market({
         <article>
           <section>
             <b>{t("app.priceVolume")}</b>
-            <div>
-              {(Object.keys(d.bars) as Frame[]).map((x) => (
-                <button
-                  key={x}
-                  className={frame === x ? "selected" : ""}
-                  onClick={() => select(x)}
-                >
-                  <bdi dir="ltr">{x}</bdi>
-                </button>
-              ))}
-            </div>
+            <ClockPicker frame={frame} set={select} />
           </section>
-          <section>
-            <small>
-              {t("app.lastClose")} {fmt(m.close)} ·{" "}
-              {live && f
-                ? t("app.lastBarStillForming")
-                : t("app.closedCandlesOnly")}
-            </small>
-            <label className="inline">
-              <input
-                type="checkbox"
-                checked={live}
-                onChange={() => toggle(!live)}
-              />
-              {t("app.liveCandle")}
-            </label>
-          </section>
-          <Suspense
-            fallback={
-              <Skeleton label={t("app.loadingClosedCandles")} kind="chart" />
-            }
-          >
-            <Chart
-              base={pair(d.symbol).base}
-              key={frame}
-              bars={live && f ? [...bars, f] : bars}
-              level={r.level}
-            />
-          </Suspense>
+          {bars.length ? (
+            <>
+              <section>
+                <small>
+                  {t("app.lastClose")} {fmt(m.close)} ·{" "}
+                  {live && f
+                    ? t("app.lastBarStillForming")
+                    : t("app.closedCandlesOnly")}
+                </small>
+                {!weekly && (
+                  <label className="inline">
+                    <input
+                      type="checkbox"
+                      checked={live}
+                      onChange={() => toggle(!live)}
+                    />
+                    {t("app.liveCandle")}
+                  </label>
+                )}
+              </section>
+              <Suspense
+                fallback={
+                  <Skeleton
+                    label={t("app.loadingClosedCandles")}
+                    kind="chart"
+                  />
+                }
+              >
+                <Chart
+                  data={d}
+                  frame={frame}
+                  technical={technical}
+                  base={pair(d.symbol).base}
+                  key={frame}
+                  bars={live && f ? [...bars, f] : bars}
+                  level={r.level}
+                />
+              </Suspense>
+            </>
+          ) : (
+            <p>{t("lens.missing")}</p>
+          )}
           <div className="indicators">
             {(["rsi", "macd", "atr", "vwap"] as const).map((key) => {
               const [, name, tip] = columns.find((x) => x[0] === key)!;
@@ -722,7 +750,8 @@ function App({
   const live = online && d?.status === "Live" && now - d.asOf < 45;
   return (
     <>
-      {d?.showHelp && <Welcome open={() => go("Help")} />}
+      {d?.release && <Release />}
+      {!d?.release && d?.showHelp && <Welcome open={() => go("Help")} />}
       <header>
         <nav>
           <div className="identity">
@@ -850,7 +879,7 @@ function App({
           </p>
         )}
         <Install
-          offer={d?.showHelp === false && page === "Overview"}
+          offer={!d?.release && d?.showHelp === false && page === "Overview"}
           settings={page === "Settings"}
         />
         {marketPage && page !== "Alerts" && !unavailable && !d && (
@@ -875,12 +904,15 @@ function App({
           <Preferences data={data} change={change} />
         )}
         {page === "Dashboard" && data && (
-          <Board
-            data={data}
-            select={selectMarket}
-            change={change}
-            inbox={() => go("Notifications")}
-          />
+          <>
+            <Board
+              data={data}
+              select={selectMarket}
+              change={change}
+              inbox={() => go("Notifications")}
+            />
+            <Scanner select={selectMarket} />
+          </>
         )}
         {(page === "Notifications" || page === "Alerts") && data && (
           <Inbox
@@ -905,6 +937,17 @@ function App({
           d &&
           (page === "Strategy" && d.settings ? (
             <SettingsPanel
+              auto={
+                d.bars
+                  ? (() => {
+                      const a = strategy(
+                        { ...d.settings, mode: "Adaptive" },
+                        d.bars["1h"].slice(0, -1),
+                      );
+                      return fmt(a.level) + " / " + fmt(a.support);
+                    })()
+                  : undefined
+              }
               symbol={symbol}
               s={d.settings ?? defaults(0)}
               done={() => {
@@ -913,10 +956,14 @@ function App({
               }}
             />
           ) : page === "Backtest" ? (
-            <Backtest symbol={symbol} settings={d.settings} />
+            <>
+              <Backtest symbol={symbol} settings={d.settings} />
+              <Journal symbol={symbol} />
+            </>
           ) : d.settings && d.bars && d.asOf > 0 ? (
             <Market
               d={d}
+              live={!!live}
               technical={page === "Technical"}
               configure={() => go("Strategy")}
             />

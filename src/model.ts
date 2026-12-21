@@ -1,3 +1,4 @@
+import { localLevels, plan, type Plan } from "./lens.ts";
 import type { Bar, Metrics, Frame, History, State } from "./engine.ts";
 export const directions = ["Long", "Short"] as const;
 export type Side = (typeof directions)[number];
@@ -28,6 +29,7 @@ export type Options = {
   hours: number;
 };
 export type Settings = Options & {
+  plan?: Plan;
   muted?: boolean;
   prices: number[];
   warning: number;
@@ -85,6 +87,7 @@ export function validate(s: Settings): Settings {
       "Enter all six position fields. Liquidation must be above a short entry or below a long entry.",
     );
   return {
+    plan: plan(s.plan),
     mode: s.mode ?? "Manual",
     liquidity: s.liquidity ?? 0,
     alignment: s.alignment ?? false,
@@ -186,10 +189,17 @@ export type Dashboard = {
   telegram: boolean;
   delivery: "Off" | "Sent" | "Failed" | "Configured";
   showHelp: boolean;
+  release?: boolean;
+  studies?: import("./studies.ts").Studies;
+  context?: import("./lens.ts").Context[];
+  depth?: import("./lens.ts").Depth;
+  breadth?: number;
+  quoteGap?: number;
   history: Notice[];
 };
 export type Simulation = { stop: number; target: number; split: boolean };
 export type Result = {
+  comparison?: import("./research.ts").Comparison;
   splitAt?: number;
   sample?: number;
   average: number;
@@ -213,7 +223,7 @@ export type Result = {
   total: number;
   drawdown: number;
 };
-// Calculate thresholds from the 24 hours preceding the candidate candle.
+// Use prior swings for levels and the previous 24 hours for volatility.
 // Freeze the setup through confirmation so a retest cannot move its own level.
 export function strategy(opts: Options, prior: Bar[]): Options {
   const { level, support, body, hours, volume, mode, alignment, liquidity } =
@@ -228,6 +238,8 @@ export function strategy(opts: Options, prior: Bar[]): Options {
     alignment,
     liquidity,
   };
+  if (mode === "Adaptive" && prior.length < 25)
+    throw Error("Insufficient adaptive history");
   if (!mode || mode === "Manual" || prior.length < 25) return base;
   const mean = (x: number[]) => x.reduce((n, v) => n + v, 0) / x.length;
   const window = prior.slice(-25);
@@ -240,9 +252,14 @@ export function strategy(opts: Options, prior: Bar[]): Options {
       ),
   );
   const dynamic = mode === "Adaptive";
-  const top = dynamic ? Math.max(...window.slice(1).map((b) => b.high)) : level;
-  const bottom = dynamic
-    ? Math.min(...window.slice(1).map((b) => b.low))
+  const near = dynamic ? localLevels(prior.slice(-100), atr * 0.25) : undefined;
+  const top = near
+    ? Number.isFinite(near.level)
+      ? near.level
+      : Math.max(...window.slice(1).map((x) => x.high))
+    : level;
+  const bottom = near
+    ? near.support || Math.min(...window.slice(1).map((b) => b.low))
     : support;
   const close = window.at(-1)!.close;
   return {

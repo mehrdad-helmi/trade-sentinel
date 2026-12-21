@@ -1,3 +1,5 @@
+import { study, type Studies } from "./studies.ts";
+import { horizons, series } from "./lens.ts";
 import {
   indicators,
   periods,
@@ -26,6 +28,7 @@ export type Job = Scan | { test: Parameters<typeof backtest> };
 // retaining exactly the same 360-bar seed used by historical replay.
 export function analyzer() {
   const latest = new Map<string, { time: number; metrics: Metrics }>();
+  const computed = new Map<string, Studies>();
   return ({ symbol, bars, now, strategies }: Scan) => {
     const metrics = {} as Record<Frame, Metrics>;
     const memo = new Map<string, Metrics>();
@@ -41,6 +44,14 @@ export function analyzer() {
       metrics[f] = entry.metrics;
       memo.set(f + ":" + time, entry.metrics);
     }
+    const studies: Studies = { ...computed.get(symbol) };
+    for (const f of horizons) {
+      const rows = series(bars, f);
+      if (rows?.length && studies[f]?.bar.time !== rows.at(-1)?.time)
+        studies[f] = study(rows, f, bars["1d"]);
+    }
+    computed.set(symbol, studies);
+    if (computed.size > 256) computed.delete(computed.keys().next().value!);
     const results = strategies.map(({ uid, settings: s, states, asOf }) => {
       const resume = asOf > 0 && now >= asOf && now - asOf < 48 * 3600;
       function run(side: Side) {
@@ -70,7 +81,7 @@ export function analyzer() {
       }
       return { uid, resume, Long: run("Long"), Short: run("Short") };
     });
-    return { metrics, results };
+    return { metrics, results, studies };
   };
 }
 export type Analysis = ReturnType<ReturnType<typeof analyzer>>;
