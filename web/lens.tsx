@@ -656,8 +656,17 @@ export function Scanner({ select }: { select: (s: string) => void }) {
           ? (a.spread ?? Infinity) - (b.spread ?? Infinity)
           : Math.abs(b[key] ?? 0) - Math.abs(a[key] ?? 0),
       ) ?? [];
+  const labels = [
+    t("market"),
+    t("app.close"),
+    l("move"),
+    l("change"),
+    l("rangePct"),
+    l("turnover"),
+    l("spread"),
+  ];
   return (
-    <article className="lens">
+    <article className="lens scanner">
       <section>
         <b>
           {l("radar")} · {rows.length}
@@ -692,20 +701,14 @@ export function Scanner({ select }: { select: (s: string) => void }) {
         <Skeleton label={t("app.loading")} />
       ) : !data || Date.now() / 1000 - data.time > 45 ? (
         <p className="bad">{t("app.paused")}</p>
+      ) : !rows.length ? (
+        <p>{t("market.empty")}</p>
       ) : (
-        <div className="scroll">
-          <table dir="ltr">
+        <div className="scanner-results">
+          <table>
             <thead>
               <tr>
-                {[
-                  t("market"),
-                  t("app.close"),
-                  l("move"),
-                  l("change"),
-                  l("rangePct"),
-                  l("turnover"),
-                  l("spread"),
-                ].map((v) => (
+                {labels.map((v) => (
                   <th key={v}>{v}</th>
                 ))}
               </tr>
@@ -714,7 +717,11 @@ export function Scanner({ select }: { select: (s: string) => void }) {
               {rows.slice(0, limit).map((r) => (
                 <tr key={r.symbol}>
                   <td>
-                    <button className="jump" onClick={() => select(r.symbol)}>
+                    <button
+                      className="jump"
+                      dir="ltr"
+                      onClick={() => select(r.symbol)}
+                    >
                       {pair(r.symbol).label}
                     </button>
                   </td>
@@ -726,7 +733,8 @@ export function Scanner({ select }: { select: (s: string) => void }) {
                           n && [1, 2].includes(i) ? (n > 0 ? "ok" : "bad") : ""
                         }
                       >
-                        {fmt(n ?? NaN)}
+                        <span className="scanner-label">{labels[i + 1]}</span>
+                        <bdi dir="ltr">{fmt(n ?? NaN)}</bdi>
                       </td>
                     ),
                   )}

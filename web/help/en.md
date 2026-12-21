@@ -290,4 +290,4 @@ Backtest runs the original test and a separate comparison over at most 300 recen
 
 ### Scan markets
 
-In Dashboard search by symbol, sort by range, absolute change, activity or spread and tap a symbol. Compare turnover within a single currency. The scanner uses shared exchange summaries approximately every ten seconds subject to queue delays. It does not calculate all indicators for every listing. Open or monitor a pair for the full analysis.
+In Dashboard search by symbol, sort by range, absolute change, activity or spread and tap a symbol. Compare turnover within a single currency. The scanner uses shared exchange summaries approximately every ten seconds subject to queue delays. It does not calculate all indicators for every listing. Open or monitor a pair for the full analysis. On mobile, the price sits below the pair, opposite its 24-hour change. The other four metrics appear in two rows underneath.
