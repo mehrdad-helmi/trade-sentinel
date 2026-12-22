@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { testDatabase } from "./database.ts";
 import { it, expect } from "vitest";
 import { accounts } from "../src/accounts.ts";
 import { catalog, workspaces, type Workspace } from "../src/workspaces.ts";
@@ -9,8 +9,8 @@ import { publication } from "../src/transport.ts";
 import { periods, indicators, type History } from "../src/engine.ts";
 import { compute } from "../src/compute.ts";
 
-it("imports ETH once, isolating saved rules, positions, price alerts and notices by market and account", () => {
-  const db = new DatabaseSync(":memory:");
+it("isolates saved rules, positions, price alerts and notices by market and account", async () => {
+  const db = await testDatabase();
   accounts(db);
   const original: Workspace = {
     settings: {
@@ -30,11 +30,10 @@ it("imports ETH once, isolating saved rules, positions, price alerts and notices
     asOf: 100,
     lastReport: 99,
   };
-  db.prepare("INSERT INTO users(id,state) VALUES(1,?),(2,NULL)").run(
-    JSON.stringify(original),
-  );
+  await db.query("INSERT INTO users(id) VALUES(1),(2)");
   const store = workspaces(db);
-  store.refresh(
+  await store.save(1, "ETHUSDT", original, true, original.history);
+  await store.refresh(
     catalog({
       "eth-usdt": {},
       "btc-rls": {},
@@ -43,27 +42,26 @@ it("imports ETH once, isolating saved rules, positions, price alerts and notices
       "invalid/usdt": {},
     }),
   );
-  expect(store.list()).toEqual(["1K_SHIBUSDT", "BTCIRT", "ETHUSDT"]);
+  expect(await store.list()).toEqual(["1K_SHIBUSDT", "BTCIRT", "ETHUSDT"]);
   expect(pair("USDTIRT").base).toBe("USDT");
-  expect(store.read(1, "ETHUSDT")).toEqual(original);
-  store.add(2, "BTCIRT");
-  expect(store.monitored()).toEqual(["ETHUSDT"]);
+  expect(await store.read(1, "ETHUSDT")).toEqual(original);
+  await store.add(2, "BTCIRT");
+  expect(await store.monitored()).toEqual(["ETHUSDT"]);
   const btc = {
     ...original,
     custom: true,
     history: [],
     settings: { ...defaults(600000), prices: [550000, 570000] },
   };
-  store.save(1, "BTCIRT", btc);
-  expect(store.subscribers("BTCIRT")).toEqual([1]);
-  expect(store.read(2, "BTCIRT")).toBeUndefined();
-  expect(store.read(2, "ETHUSDT")).toBeUndefined();
+  await store.save(1, "BTCIRT", btc);
+  expect(await store.subscribers("BTCIRT")).toEqual([1]);
+  expect(await store.read(2, "BTCIRT")).toBeUndefined();
+  expect(await store.read(2, "ETHUSDT")).toBeUndefined();
   const changed = { ...original, settings: defaults(1900) };
-  store.save(1, "ETHUSDT", changed);
+  await store.save(1, "ETHUSDT", changed);
   const again = workspaces(db);
-  expect(again.read(1, "ETHUSDT")).toEqual(changed);
-  expect(again.read(1, "BTCIRT")).toEqual(btc);
-  db.close();
+  expect(await again.read(1, "ETHUSDT")).toEqual(changed);
+  expect(await again.read(1, "BTCIRT")).toEqual(btc);
 });
 const candle = (time: number, close = 5) => ({
   time,
@@ -73,25 +71,25 @@ const candle = (time: number, close = 5) => ({
   close,
   volume: 2,
 });
-it("migrates the single-market candle table and never bridges missing intervals", () => {
-  const db = new DatabaseSync(":memory:");
-  db.exec(
-    "CREATE TABLE candles(frame TEXT,time INTEGER,open REAL,high REAL,low REAL,close REAL,volume REAL,PRIMARY KEY(frame,time)); INSERT INTO candles VALUES('5m',300,5,6,4,5,2)",
+it("separates candle history by market and never bridges missing intervals", async () => {
+  const db = await testDatabase();
+  await db.query(
+    "INSERT INTO candles VALUES(\'ETHUSDT\',\'5m\',300,5,6,4,5,2)",
   );
-  archive(db);
   const journal = archive(db);
-  journal.record(
+  await journal.record(
     { "5m": [candle(300, 10), candle(900, 12)] } as History,
     "BTCIRT",
   );
-  expect(journal.tail("ETHUSDT", "5m", 1200, 5)).toEqual([candle(300)]);
-  expect(journal.tail("BTCIRT", "5m", 1200, 5)).toEqual([candle(900, 12)]);
+  expect(await journal.tail("ETHUSDT", "5m", 1200, 5)).toEqual([candle(300)]);
+  expect(await journal.tail("BTCIRT", "5m", 1200, 5)).toEqual([
+    candle(900, 12),
+  ]);
   expect(() => mergeBars([candle(300)], [candle(900)], 300)).toThrow();
   expect(mergeBars([candle(300)], [candle(300, 7), candle(600)], 300)).toEqual([
     candle(300, 7),
     candle(600),
   ]);
-  db.close();
 });
 it("validates streamed quotes including symbols with underscores", () => {
   const channel = "public:candle-1K_SHIBUSDT-5",
@@ -133,10 +131,10 @@ it("shares indicator work without mixing markets with identical timestamps", asy
     await cpu.stop();
   }
 });
-it("recovers older invalidations from the correct side without guessing missing data", () => {
-  const db = new DatabaseSync(":memory:");
+it("recovers older invalidations from the correct side without guessing missing data", async () => {
+  const db = await testDatabase();
   accounts(db);
-  db.exec("INSERT INTO users(id) VALUES(1)");
+  await db.query("INSERT INTO users(id) VALUES(1)");
   const store = workspaces(db);
   const work: Workspace = {
     settings: defaults(1500),
@@ -152,8 +150,8 @@ it("recovers older invalidations from the correct side without guessing missing 
     asOf: 10800,
     lastReport: 1,
   };
-  store.save(1, "ETHUSDT", work);
-  const states = store.read(1, "ETHUSDT")!.states;
+  await store.save(1, "ETHUSDT", work, true, work.history);
+  const states = (await store.read(1, "ETHUSDT"))!.states;
   expect(states.Long.invalidation).toEqual({
     time: 7200,
     price: 1485,
@@ -161,5 +159,43 @@ it("recovers older invalidations from the correct side without guessing missing 
     level: 1500,
   });
   expect(states.Short.invalidation).toBeUndefined();
-  db.close();
+});
+
+it("appends large summaries atomically, retaining only the newest 100", async () => {
+  const db = await testDatabase();
+  await db.query("INSERT INTO users(id) VALUES(1)");
+  const store = workspaces(db);
+  const work: Workspace = {
+    settings: defaults(1),
+    states: { Long: { stage: "Watching" }, Short: { stage: "Watching" } },
+    asOf: 1,
+    lastReport: 1,
+    history: [],
+  };
+  const notices = Array.from({ length: 105 }, (_, time) => ({
+    time,
+    price: 1,
+    title: "report",
+    body: "x".repeat(1500),
+  }));
+  await store.save(1, "ETHUSDT", work, true, notices.slice(0, 69));
+  await store.save(
+    1,
+    "ETHUSDT",
+    { ...work, asOf: 2 },
+    false,
+    notices.slice(69),
+  );
+  const saved = await store.read(1, "ETHUSDT");
+  expect(saved?.history).toEqual(notices.slice(5).reverse());
+  await expect(
+    db.transaction(async () => {
+      await store.save(1, "ETHUSDT", work, false, [
+        { ...notices[0], time: 200 },
+      ]);
+      throw Error("cancel");
+    }),
+  ).rejects.toThrow("cancel");
+  expect(await store.read(1, "ETHUSDT")).toEqual(saved);
+  expect((await db.one("SELECT count(*)::int AS n FROM signals"))?.n).toBe(100);
 });

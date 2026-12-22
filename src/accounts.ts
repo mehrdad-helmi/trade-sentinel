@@ -1,5 +1,5 @@
 import { randomBytes, createHash, timingSafeEqual, scrypt } from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
+import type { Database } from "./database.ts";
 
 import { isLanguage, type Language } from "./i18n.ts";
 export type { Language } from "./i18n.ts";
@@ -24,30 +24,33 @@ const derive = (password: string, salt: string) =>
       (err, key) => (err ? reject(err) : resolve(key)),
     ),
   );
-export function accounts(db: DatabaseSync) {
-  db.exec(`PRAGMA foreign_keys=ON;
- CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT, username TEXT UNIQUE, salt TEXT, hash BLOB, language TEXT, chat TEXT UNIQUE, link TEXT UNIQUE, until INTEGER, state TEXT);
- CREATE TABLE IF NOT EXISTS help_seen(uid INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE);
- CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY, uid INTEGER REFERENCES users(id), expires INTEGER);`);
-  const session = db.prepare(
-    "SELECT uid FROM sessions WHERE key=? AND expires>?",
-  );
-  const hashes = db.prepare("SELECT id,salt,hash FROM users WHERE username=?");
-  const user = db.prepare(
-    "SELECT id,name,username,language FROM users WHERE id=?",
-  );
-  const chat = db.prepare("SELECT chat FROM users WHERE id=?");
-  const seen = db.prepare("SELECT 1 FROM help_seen WHERE uid=?");
-  const mark = db.prepare("INSERT OR IGNORE INTO help_seen(uid) VALUES(?)");
+export function accounts(db: Database) {
   return {
-    needsHelp: (uid: number) => !seen.get(uid),
-    dismissHelp: (uid: number) => mark.run(uid),
-    profile: (id: number) => user.get(id) as Profile,
-    chat: (id: number) => chat.get(id)?.chat as string | undefined,
-    verify: (key: string) =>
-      session.get(key, Date.now())?.uid as number | undefined,
-    revoke: (key: string) =>
-      db.prepare("DELETE FROM sessions WHERE key=?").run(key),
+    needsHelp: async (uid: number) =>
+      !(await db.one("SELECT 1 FROM help_seen WHERE uid=$1", uid)),
+    dismissHelp: (uid: number) =>
+      db.query("INSERT INTO help_seen VALUES($1) ON CONFLICT DO NOTHING", uid),
+    profile: async (id: number) =>
+      (await db.one<Profile>(
+        "SELECT id,name,username,language FROM users WHERE id=$1",
+        id,
+      ))!,
+    chat: async (id: number) =>
+      (
+        await db.one<{ chat: string | null }>(
+          "SELECT chat FROM users WHERE id=$1",
+          id,
+        )
+      )?.chat,
+    verify: async (key: string) =>
+      (
+        await db.one<{ uid: number }>(
+          "SELECT uid FROM sessions WHERE key=$1 AND expires>$2",
+          key,
+          Date.now(),
+        )
+      )?.uid,
+    revoke: (key: string) => db.query("DELETE FROM sessions WHERE key=$1", key),
     async authenticate(input: any, signup: boolean) {
       const { password, language = "en" } = input ?? {};
       const username =
@@ -66,55 +69,60 @@ export function accounts(db: DatabaseSync) {
             !isLanguage(language)))
       )
         return;
-      const row = hashes.get(username);
+      const row = await db.one(
+        "SELECT id,salt,hash FROM users WHERE username=$1",
+        username,
+      );
       const salt = signup || !row ? secret() : String(row.salt);
       const key = await derive(password, salt);
       if (!signup && (!row || !timingSafeEqual(row.hash as Uint8Array, key)))
         return;
       const token = secret();
-      db.exec("BEGIN IMMEDIATE");
-      try {
-        let uid: number;
-        if (signup) {
-          const result = db
-            .prepare(
-              "INSERT OR IGNORE INTO users(name,username,salt,hash,language) VALUES(?,?,?,?,?)",
-            )
-            .run(name, username, salt, key, language);
-          if (!result.changes) {
-            db.exec("ROLLBACK");
-            return;
-          }
-          uid = Number(result.lastInsertRowid);
-        } else {
-          uid = Number(row!.id);
-        }
-        db.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
-        db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
+      return db.transaction(async () => {
+        const uid: number | undefined = signup
+          ? (
+              await db.one(
+                "INSERT INTO users(name,username,salt,hash,language) VALUES($1,$2,$3,$4,$5) ON CONFLICT(username) DO NOTHING RETURNING id",
+                name,
+                username,
+                salt,
+                key,
+                language,
+              )
+            )?.id
+          : row!.id;
+        if (!uid) return;
+        await db.query("DELETE FROM sessions WHERE expires<=$1", Date.now());
+        await db.query(
+          "INSERT INTO sessions VALUES($1,$2,$3)",
           digest(token),
           uid,
           Date.now() + 604800000,
         );
-        db.exec("COMMIT");
+        await db.query(
+          "INSERT INTO user_markets(uid,symbol) VALUES($1,'ETHUSDT') ON CONFLICT DO NOTHING",
+          uid,
+        );
         return { uid, token };
-      } catch (error) {
-        db.exec("ROLLBACK");
-        throw error;
-      }
+      });
     },
-    issue(id: number) {
+    async issue(id: number) {
       const code = secret();
-      db.prepare(
-        "UPDATE users SET link=?,until=? WHERE id=? AND chat IS NULL",
-      ).run(digest(code), Date.now() + 300000, id);
+      await db.query(
+        "UPDATE users SET link=$1,until=$2 WHERE id=$3 AND chat IS NULL",
+        digest(code),
+        Date.now() + 300000,
+        id,
+      );
       return code;
     },
-    disconnect(id: number) {
-      db.prepare(
-        "UPDATE users SET chat=NULL,link=NULL,until=NULL WHERE id=?",
-      ).run(id);
+    async disconnect(id: number) {
+      await db.query(
+        "UPDATE users SET chat=NULL,link=NULL,until=NULL WHERE id=$1",
+        id,
+      );
     },
-    bind(message: any) {
+    async bind(message: any) {
       const code =
         typeof message?.text === "string" &&
         message.text.match(/^\/start ([\w-]{43})$/)?.[1];
@@ -128,11 +136,18 @@ export function accounts(db: DatabaseSync) {
         message.from.is_bot
       )
         return;
-      return db
-        .prepare(
-          "UPDATE OR IGNORE users SET chat=?,link=NULL,until=NULL WHERE link=? AND until>? AND chat IS NULL RETURNING id",
-        )
-        .get(String(id), digest(code), Date.now())?.id as number | undefined;
+      try {
+        return (
+          await db.one<{ id: number }>(
+            "UPDATE users SET chat=$1,link=NULL,until=NULL WHERE link=$2 AND until>$3 AND chat IS NULL RETURNING id",
+            String(id),
+            digest(code),
+            Date.now(),
+          )
+        )?.id;
+      } catch (e) {
+        if ((e as { code?: string }).code !== "23505") throw e;
+      }
     },
   };
 }

@@ -30,16 +30,9 @@ Only the single webfont is served to browsers. Keep the original ZIP, font binar
 4. **Technical** retains the chart, OHLCV, long and short checks, raw indicator table and definitions. Hover or tap the chart to inspect a candle. Position details and history are hidden here for screenshots. Configured levels remain visible. This is a display preference, not access control. Browser alerts can still appear.
 5. **Backtest** measures how the saved rules behaved historically. **Market → Strategy** controls both strategies, price alerts, the liquidation warning distance and report frequency.
 
-## Upgrade from 0.4
+## Storage
 
-Use the existing project directory and volume. Back up the volume before upgrading. Keep TELEGRAM_TOKEN if you use Telegram. Remove LEVEL and TELEGRAM_CHAT_ID from .env. Both are ignored. Do not run two instances or a second poller with the same bot.
-
-```powershell
-git pull --ff-only
-docker compose up -d --build
-```
-
-Sign up separately. No new account inherits old personal data. The previous single-user workspace stays in SQLite without being assigned to anyone. Its position, legacy alerts and settings are inactive. Re-enter your position and alerts in **Settings** and connect Telegram individually. The public candle archive is shared.
+PostgreSQL 17 stores account data, settings, signal history, paper trades and shared candles. New installations start empty. A new account has its own private workspace. Back up the database independently from the licensed font volume. Never run two pollers with the same Telegram token.
 
 ## Accounts and languages
 
@@ -62,11 +55,11 @@ See the [production guide](PRODUCTION.md) for Arvan CDN, the encrypted Nginx ori
 
 ## Hosting for two people
 
-The default configuration listens on loopback. Keep the same Compose project to reuse the named volume. For remote access, place an HTTPS reverse proxy in front of the service, preserve the public Host header and forward Socket.IO upgrades on /socket.io/. Set PUBLIC_ORIGIN to your exact HTTPS origin without a trailing slash. This enables Secure cookies and restricts accepted hosts and browser origins. Keep port 3000 private. No proxy or certificate is installed by this project.
+For local Docker Compose, set POSTGRES_PASSWORD in .env to a long random alphanumeric value before first startup. Keep that value for the life of the database volume. The database has no published host port. The default configuration listens on loopback. Keep the same Compose project to reuse the named volumes. For remote access, place an HTTPS reverse proxy in front of the service, preserve the public Host header and forward Socket.IO upgrades on /socket.io/. Set PUBLIC_ORIGIN to your exact HTTPS origin without a trailing slash. This enables Secure cookies and restricts accepted hosts and browser origins. Keep port 3000 private. No proxy or certificate is installed by this project.
 
 After both accounts exist, set ALLOW_SIGNUP=false and recreate the container. That disables new registration at the server. Open signup otherwise allows anyone who can reach the site to register. Use a private network or restrict access at the proxy while enrolling. Configure rate limits at the proxy as well. The app limits authentication attempts per directly connected IP, which may be shared behind a proxy.
 
-Passwords use salted scrypt. Sessions use random, server-revocable HttpOnly cookies with a seven-day expiry. The server operator can access the SQLite database and bot token. Protect backups and do not share the volume. This is a small single-instance service for trusted users. No public security audit has been performed.
+Passwords use salted scrypt. Sessions use random, server-revocable HttpOnly cookies with a seven-day expiry. The server operator can access the PostgreSQL database and bot token. Protect backups and do not share the volume. This is a small single-instance service for trusted users. No public security audit has been performed.
 
 ## Run on Windows with Docker Desktop
 
@@ -79,11 +72,11 @@ docker compose up -d --build
 docker compose logs -f sentinel
 ```
 
-Stop with `docker compose down`. The named volume retains the database. Do not expose port 3000 to the internet.
+Stop with `docker compose down`. The pgdata volume retains PostgreSQL data and monitor retains fonts. Do not expose port 3000 to the internet.
 
 ### Local Node.js
 
-Use Node 24 and pnpm 10.28.2. Run commands from the repository root.
+Use Node 24 and pnpm 10.28.2. Set DATABASE_URL in .env before starting the server. Tests start an isolated PostgreSQL container with Docker or use TEST_DATABASE_URL from the shell for a disposable database. Run commands from the repository root.
 
 ```powershell
 npm install -g pnpm@10.28.2
@@ -93,7 +86,7 @@ pnpm build
 pnpm start
 ```
 
-For development, `pnpm dev` builds the UI once and watches server files. Rebuild after editing the frontend. The default bind address is 127.0.0.1. GET /api/status returns the last snapshot. Data lives in data/monitor.sqlite. Run one server per database.
+For development, `pnpm dev` builds the UI once and watches server files. Rebuild after editing the frontend. The default bind address is 127.0.0.1. GET /api/status returns the last snapshot. Set DATABASE_URL in .env to a private PostgreSQL database owned by the application role. Run one server per database.
 
 ### Configuration and notifications
 
@@ -101,7 +94,7 @@ For Docker, copy .env.example to .env only if you do not already have a file. Af
 
 A linked chat receives startup notifications by default, sampled price crossings, proximity warnings, fresh stage changes and optional summaries. Delivery is best effort. A successful test means Telegram accepted the message. Messages include prices, levels and warning context, but exclude entry, margin, position size, leverage and profit figures. Browser alerts require an open tab and permission. The server must stay running with network access.
 
-The dashboard, local API and SQLite contain sensitive values. Use a trusted host. Do not share the database. Disabling position tracking clears active position fields but does not erase historical alerts or backups.
+The dashboard, local API and PostgreSQL contain sensitive values. Use a trusted host. Do not share the database. Disabling position tracking clears active position fields but does not erase historical alerts or backups.
 
 ## Market data and strategy
 
@@ -120,4 +113,4 @@ Select a 1–90 day lookback with a whole-day end offset (90 days combined), dir
 
 ## Stack
 
-TypeScript, NestJS with Fastify, Node SQLite, Socket.IO, React, Vite and TradingView Lightweight Charts™. See [strategy](src/engine.ts), [position model](src/model.ts), [market data](src/market.ts) and [tests](test).
+TypeScript, NestJS with Fastify, PostgreSQL with node-postgres, Socket.IO, React, Vite and TradingView Lightweight Charts™. See [strategy](src/engine.ts), [position model](src/model.ts), [market data](src/market.ts) and [tests](test).

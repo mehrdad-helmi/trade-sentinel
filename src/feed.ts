@@ -33,7 +33,7 @@ export function feed(journal: ReturnType<typeof archive>) {
     for (const f of frames) {
       const step = periods[f];
       try {
-        let prior = rows[f] ?? journal.tail(symbol, f, now + 1, 360);
+        let prior = rows[f] ?? (await journal.tail(symbol, f, now + 1, 360));
         const last = prior.at(-1);
         // Only trust a streaming quote inside a known current bar. Reconcile
         // the preceding bar with REST before advancing across any boundary.

@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { testDatabase } from "./database.ts";
 import { expect, it } from "vitest";
 import { accounts, sessionKey } from "../src/accounts";
 import { telegramBot } from "../src/telegram";
@@ -11,15 +11,15 @@ const profile = {
   language: "fa",
   password: "x",
 };
-function setup() {
-  const db = new DatabaseSync(":memory:");
+async function setup() {
+  const db = await testDatabase();
   const users = accounts(db);
   return { db, users };
 }
 it("accepts a simple password, normalizes usernames, and revokes just the device session", async () => {
-  const { users, db } = setup();
+  const { users, db } = await setup();
   const a = (await users.authenticate(profile, true))!;
-  expect(users.profile(a.uid)).toEqual({
+  expect(await users.profile(a.uid)).toEqual({
     id: a.uid,
     name: profile.name,
     username: "sample_user",
@@ -36,25 +36,25 @@ it("accepts a simple password, normalizes usernames, and revokes just the device
     false,
   ))!;
   const key = sessionKey("other=1; chita=" + a.token);
-  expect(users.verify(key)).toBe(a.uid);
-  users.revoke(key);
-  expect(users.verify(key)).toBeUndefined();
-  expect(users.verify(sessionKey("chita=" + b.token))).toBe(b.uid);
-  db.prepare("UPDATE sessions SET expires=0").run();
-  expect(users.verify(sessionKey("chita=" + b.token))).toBeUndefined();
-  db.close();
+  expect(await users.verify(key)).toBe(a.uid);
+  await users.revoke(key);
+  expect(await users.verify(key)).toBeUndefined();
+  expect(await users.verify(sessionKey("chita=" + b.token))).toBe(b.uid);
+  await db.query("UPDATE sessions SET expires=0");
+  expect(await users.verify(sessionKey("chita=" + b.token))).toBeUndefined();
 });
 it("rolls back signup if session creation fails", async () => {
-  const { users, db } = setup();
-  db.exec(
-    "CREATE TRIGGER broken BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT, 'no session'); END",
+  const { users, db } = await setup();
+  await db.query(
+    "ALTER TABLE sessions ADD CONSTRAINT reject_session CHECK (false)",
   );
-  await expect(users.authenticate(profile, true)).rejects.toThrow("no session");
-  expect(db.prepare("SELECT id FROM users").get()).toBeUndefined();
-  db.close();
+  await expect(users.authenticate(profile, true)).rejects.toThrow(
+    "reject_session",
+  );
+  expect(await db.one("SELECT id FROM users")).toBeUndefined();
 });
 it("rejects invalid names, empty passwords and oversized fields", async () => {
-  const { users, db } = setup();
+  const { users, db } = await setup();
   for (const invalid of [
     { name: "<tag>" },
     { name: " " },
@@ -67,42 +67,39 @@ it("rejects invalid names, empty passwords and oversized fields", async () => {
     expect(
       await users.authenticate({ ...profile, ...invalid }, true),
     ).toBeUndefined();
-  db.close();
 });
-it("only binds a private chat via a fresh, unique, single-use token", () => {
-  const { users, db } = setup();
-  db.exec("INSERT INTO users(id) VALUES(1),(2)");
+it("only binds a private chat via a fresh, unique, single-use token", async () => {
+  const { users, db } = await setup();
+  await db.query("INSERT INTO users(id) VALUES(1),(2)");
   const message = (code: string, id = 10) => ({
     chat: { id, type: "private" },
     from: { id },
     text: "/start " + code,
   });
-  const stale = users.issue(1),
-    fresh = users.issue(1);
-  expect(users.bind(message(stale))).toBeUndefined();
+  const stale = await users.issue(1),
+    fresh = await users.issue(1);
+  expect(await users.bind(message(stale))).toBeUndefined();
   expect(
-    users.bind({ ...message(fresh), chat: { id: 10, type: "group" } }),
+    await users.bind({ ...message(fresh), chat: { id: 10, type: "group" } }),
   ).toBeUndefined();
-  expect(users.bind(message(fresh))).toBe(1);
-  expect(users.bind(message(fresh, 20))).toBeUndefined();
-  expect(users.bind(message(users.issue(2)))).toBeUndefined();
-  expect(users.chat(1)).toBe("10");
-  expect(users.chat(2)).toBeNull();
-  const other = users.issue(2);
-  db.exec("UPDATE users SET until=0");
-  expect(users.bind(message(other, 20))).toBeUndefined();
-  users.disconnect(1);
-  expect(users.bind(message(users.issue(2)))).toBe(2);
-  db.close();
+  expect(await users.bind(message(fresh))).toBe(1);
+  expect(await users.bind(message(fresh, 20))).toBeUndefined();
+  expect(await users.bind(message(await users.issue(2)))).toBeUndefined();
+  expect(await users.chat(1)).toBe("10");
+  expect(await users.chat(2)).toBeNull();
+  const other = await users.issue(2);
+  await db.query("UPDATE users SET until=0");
+  expect(await users.bind(message(other, 20))).toBeUndefined();
+  await users.disconnect(1);
+  expect(await users.bind(message(await users.issue(2)))).toBe(2);
 });
 it("does not deliver queued messages after unlink", async () => {
-  const { users, db } = setup();
-  db.exec("INSERT INTO users(id,chat) VALUES(1,'555')");
+  const { users, db } = await setup();
+  await db.query("INSERT INTO users(id,chat) VALUES(1,'555')");
   const bot = telegramBot("fake", users, () => {});
   const pending = bot.send(1, "test");
-  bot.unlink(1);
+  await bot.unlink(1);
   expect(await pending).toBe(false);
-  db.close();
 });
 it("renders historical alerts in the selected language and scales triggers with ETH", () => {
   const settings = defaults(3000);
@@ -124,22 +121,21 @@ it("renders historical alerts in the selected language and scales triggers with 
 });
 
 it("remembers a help choice across sessions and keeps it private to the account", async () => {
-  const { users, db } = setup();
+  const { users, db } = await setup();
   const a = (await users.authenticate(profile, true))!;
   const b = (await users.authenticate(
     { ...profile, username: "second", language: "en" },
     true,
   ))!;
-  expect(users.needsHelp(a.uid)).toBe(true);
-  users.dismissHelp(a.uid);
-  users.dismissHelp(a.uid);
+  expect(await users.needsHelp(a.uid)).toBe(true);
+  await users.dismissHelp(a.uid);
+  await users.dismissHelp(a.uid);
   const restored = accounts(db);
   const login = (await restored.authenticate(
     { ...profile, language: "en" },
     false,
   ))!;
-  expect(restored.profile(login.uid).language).toBe("fa");
-  expect(restored.needsHelp(login.uid)).toBe(false);
-  expect(restored.needsHelp(b.uid)).toBe(true);
-  db.close();
+  expect((await restored.profile(login.uid)).language).toBe("fa");
+  expect(await restored.needsHelp(login.uid)).toBe(false);
+  expect(await restored.needsHelp(b.uid)).toBe(true);
 });

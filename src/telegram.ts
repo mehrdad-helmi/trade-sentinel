@@ -31,18 +31,18 @@ export function telegramBot(
     return json.result;
   };
   const queues = new Map<number, Promise<boolean>>();
-  function send(uid: number, text: string) {
-    const chat = users.chat(uid);
+  async function send(uid: number, text: string) {
+    const chat = await users.chat(uid);
     if (!token || !chat) return Promise.resolve(false);
     const pending = (queues.get(uid) ?? Promise.resolve(true)).then(
       async () => {
-        if (users.chat(uid) !== chat) return false;
+        if ((await users.chat(uid)) !== chat) return false;
         let ok = false;
         try {
           await call("sendMessage", { chat_id: chat, text });
           ok = true;
         } catch {}
-        if (users.chat(uid) === chat) {
+        if ((await users.chat(uid)) === chat) {
           status.set(uid, ok ? "Sent" : "Failed");
           refresh(uid);
         }
@@ -65,11 +65,14 @@ export function telegramBot(
       polling = true;
       failed = false;
       for (const u of updates) {
+        const uid = await users.bind(u.message);
         offset = u.update_id + 1;
-        const uid = users.bind(u.message);
         if (uid) {
           refresh(uid);
-          void send(uid, i18n(users.profile(uid).language).t("bot.connected"));
+          void send(
+            uid,
+            i18n((await users.profile(uid)).language).t("bot.connected"),
+          );
         }
       }
     } catch {
@@ -91,17 +94,17 @@ export function telegramBot(
       controller.abort();
     },
     send,
-    unlink(uid: number) {
-      users.disconnect(uid);
+    async unlink(uid: number) {
+      await users.disconnect(uid);
       status.delete(uid);
       refresh(uid);
     },
-    link(uid: number) {
-      if (!username || users.chat(uid)) return;
-      return "https://t.me/" + username + "?start=" + users.issue(uid);
+    async link(uid: number) {
+      if (!username || (await users.chat(uid))) return;
+      return "https://t.me/" + username + "?start=" + (await users.issue(uid));
     },
-    info(uid: number) {
-      const chat = users.chat(uid);
+    async info(uid: number) {
+      const chat = await users.chat(uid);
       return {
         bot: !!token,
         telegram: !!token && !!chat,

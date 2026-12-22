@@ -6,7 +6,9 @@ data
 !.env.example
 !.env.production.example
 !.env.staging.example
-*.sqlite*
+*.sql*
+!src/*.sql
+*.dump
 *.db
 backups/
 *.pem

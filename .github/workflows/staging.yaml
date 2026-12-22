@@ -39,7 +39,7 @@ jobs:
           for f in ops/*.sh; do bash -n "$f"; done
           cp .env.staging.example .env.staging
           SENTINEL_IMAGE="$IMAGE:$GITHUB_SHA" docker compose -f compose.staging.yaml config -q
-          docker compose config -q
+          POSTGRES_PASSWORD=$(openssl rand -hex 24) docker compose config -q
       - name: Build and publish the commit once
         id: publish
         env:

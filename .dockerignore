@@ -9,7 +9,9 @@ data
 .idea
 .github
 backups
-*.sqlite*
+*.sql*
+!src/*.sql
+*.dump
 *.db
 *.key
 *.pem

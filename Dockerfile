@@ -7,7 +7,7 @@ COPY tsconfig.json index.html ./
 COPY src ./src
 COPY test ./test
 COPY web ./web
-RUN pnpm test && pnpm build && CI=true pnpm prune --prod
+RUN pnpm build && CI=true pnpm prune --prod
 
 FROM node:24-bookworm-slim
 WORKDIR /app

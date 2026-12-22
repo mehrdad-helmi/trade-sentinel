@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { testDatabase } from "./database.ts";
 import { expect, it } from "vitest";
 import { accounts } from "../src/accounts";
 import { book } from "../src/logbook";
@@ -82,14 +82,14 @@ it("bounds advanced input, matches only synchronized peers and respects partial 
     expect(outcome(p, v.even, c).net).toBeCloseTo(0);
   }
 });
-it("persists release dismissal and paper entries per user without duplicates", () => {
-  const db = new DatabaseSync(":memory:");
+it("persists release dismissal and paper entries per user without duplicates", async () => {
+  const db = await testDatabase();
   accounts(db);
-  db.exec("INSERT INTO users(id) VALUES(1),(2)");
+  await db.query("INSERT INTO users(id) VALUES(1),(2)");
   const a = book(db);
-  a.dismiss(1, version);
-  expect(book(db).seen(1)).toBe(version);
-  expect(a.seen(2)).toBeUndefined();
+  await a.dismiss(1, version);
+  expect(await book(db).seen(1)).toBe(version);
+  expect(await a.seen(2)).toBeUndefined();
   const s = study(bars(), "1h", [])!,
     settings = {
       ...defaults(100),
@@ -97,16 +97,17 @@ it("persists release dismissal and paper entries per user without duplicates", (
     };
   const scan = (x: typeof s) =>
     a.scan(1, "ETHUSDT", settings, { "1h": x }, x.price, x.time, true);
-  expect(scan({ ...s, shock: false })).toHaveLength(0);
-  expect(scan({ ...s, shock: true })).toHaveLength(1);
-  expect(scan({ ...s, shock: true })).toHaveLength(0);
-  expect(a.recent(1, "ETHUSDT").filter((v) => v.side === "Long")).toHaveLength(
-    1,
-  );
-  expect(a.recent(2, "ETHUSDT")).toHaveLength(0);
-  a.reset(1, "ETHUSDT", s.time + 100);
-  expect(a.recent(1, "ETHUSDT").every((r) => r.result === "cancel")).toBe(true);
-  db.close();
+  expect(await scan({ ...s, shock: false })).toHaveLength(0);
+  expect(await scan({ ...s, shock: true })).toHaveLength(1);
+  expect(await scan({ ...s, shock: true })).toHaveLength(0);
+  expect(
+    (await a.recent(1, "ETHUSDT")).filter((v) => v.side === "Long"),
+  ).toHaveLength(1);
+  expect(await a.recent(2, "ETHUSDT")).toHaveLength(0);
+  await a.reset(1, "ETHUSDT", s.time + 100);
+  expect(
+    (await a.recent(1, "ETHUSDT")).every((r) => r.result === "cancel"),
+  ).toBe(true);
 });
 it("normalizes rials, excludes closed pairs and samples depth", () => {
   const stats = {

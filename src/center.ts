@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { Database } from "./database.ts";
 import {
   standard,
   quiet,
@@ -11,43 +11,40 @@ import { localize } from "./locale.ts";
 import type { Language } from "./i18n.ts";
 import { initialPair } from "./pairs.ts";
 
-export function center(db: DatabaseSync) {
-  db.exec(`CREATE TABLE IF NOT EXISTS preferences(uid INTEGER PRIMARY KEY REFERENCES users(id),data TEXT,last INTEGER);
- CREATE TABLE IF NOT EXISTS inbox(id INTEGER PRIMARY KEY AUTOINCREMENT,uid INTEGER REFERENCES users(id),symbol TEXT,kind TEXT,title TEXT,time INTEGER,data TEXT,seen INTEGER DEFAULT 0, delivered INTEGER DEFAULT 0, UNIQUE(uid,symbol,kind,title,time));
- CREATE INDEX IF NOT EXISTS inbox_user ON inbox(uid,id DESC);
- CREATE TABLE IF NOT EXISTS simulations(id INTEGER PRIMARY KEY AUTOINCREMENT,uid INTEGER REFERENCES users(id),data TEXT);`);
-  const prefs = (uid: number): Prefs =>
-    JSON.parse(
-      String(
-        db.prepare("SELECT data FROM preferences WHERE uid=?").get(uid)?.data ??
-          "null",
-      ),
-    ) ?? standard;
-  const list = (uid: number) =>
-    db
-      .prepare(
-        "SELECT u.symbol,f.uid IS NOT NULL AS star,m.active FROM user_markets u JOIN markets m USING(symbol) LEFT JOIN favorites f USING(uid,symbol) WHERE u.uid=? AND (f.uid IS NOT NULL OR u.symbol=? OR json_extract(u.state,'$.custom')=1)",
-      )
-      .all(uid, initialPair);
+export function center(db: Database) {
+  const prefs = async (uid: number): Promise<Prefs> =>
+    (await db.one("SELECT data FROM preferences WHERE uid=$1", uid))?.data ??
+    standard;
   return {
     prefs,
-    list,
-    favorite(uid: number, symbol: string, on: boolean) {
-      if (on) {
-        db.prepare(
-          "INSERT OR IGNORE INTO user_markets(uid,symbol) VALUES(?,?)",
-        ).run(uid, symbol);
-        db.prepare("INSERT OR IGNORE INTO favorites VALUES(?,?)").run(
-          uid,
-          symbol,
-        );
-      } else
-        db.prepare("DELETE FROM favorites WHERE uid=? AND symbol=?").run(
+    list: (uid: number) =>
+      db.all(
+        `SELECT u.symbol,f.uid IS NOT NULL AS star,m.active FROM user_markets u JOIN markets m USING(symbol) LEFT JOIN favorites f USING(uid,symbol) WHERE u.uid=$1 AND (f.uid IS NOT NULL OR u.symbol=$2 OR u.state @> '{"custom":true}')`,
+        uid,
+        initialPair,
+      ),
+    async favorite(uid: number, symbol: string, on: boolean) {
+      if (on)
+        await db.transaction(async () => {
+          await db.query(
+            "INSERT INTO user_markets(uid,symbol) VALUES($1,$2) ON CONFLICT DO NOTHING",
+            uid,
+            symbol,
+          );
+          await db.query(
+            "INSERT INTO favorites VALUES($1,$2) ON CONFLICT DO NOTHING",
+            uid,
+            symbol,
+          );
+        });
+      else
+        await db.query(
+          "DELETE FROM favorites WHERE uid=$1 AND symbol=$2",
           uid,
           symbol,
         );
     },
-    save(uid: number, v: Prefs, now: number) {
+    async save(uid: number, v: Prefs, now: number) {
       if (
         !v ||
         !modes.includes(v.mode) ||
@@ -74,104 +71,128 @@ export function center(db: DatabaseSync) {
         ![0, 60, 240, 1440].includes(v.digest)
       )
         return false;
-      db.prepare("INSERT OR REPLACE INTO preferences VALUES(?,?,?)").run(
+      await db.query(
+        "INSERT INTO preferences VALUES($1,$2,$3) ON CONFLICT(uid) DO UPDATE SET data=excluded.data,last=excluded.last",
         uid,
-        JSON.stringify(
-          Object.fromEntries(
-            Object.keys(standard).map((k) => [k, v[k as keyof Prefs]]),
-          ),
+        Object.fromEntries(
+          Object.keys(standard).map((k) => [k, v[k as keyof Prefs]]),
         ),
         now,
       );
       return true;
     },
-    due(now: number) {
+    async due(now: number) {
       const ids: number[] = [];
-      for (const r of db
-        .prepare(
-          "SELECT uid,data,last FROM preferences WHERE json_extract(data,'$.digest')>0",
+      for (const r of await db.all(
+        "SELECT uid,data,last FROM preferences WHERE (data->>'digest')::integer>0",
+      )) {
+        const p: Prefs = r.data;
+        if (
+          now - r.last >= 60 * p.digest &&
+          !quiet(p, now) &&
+          (
+            await db.query(
+              "UPDATE preferences SET last=$1 WHERE uid=$2 AND last=$3",
+              now,
+              r.uid,
+              r.last,
+            )
+          ).rowCount
         )
-        .all()) {
-        const p: Prefs = JSON.parse(String(r.data));
-        if (now - Number(r.last) >= 60 * p.digest && !quiet(p, now)) {
-          ids.push(Number(r.uid));
-          db.prepare("UPDATE preferences SET last=? WHERE uid=?").run(
-            now,
-            r.uid,
-          );
-        }
+          ids.push(r.uid);
       }
       return ids;
     },
     record(uid: number, symbol: string, n: Notice, muted = false) {
-      const kind = n.category ?? "signal",
-        p = prefs(uid);
-      const row = db
-        .prepare(
-          "INSERT OR IGNORE INTO inbox(uid,symbol,kind,title,time,data) VALUES(?,?,?,?,?,?)",
-        )
-        .run(uid, symbol, kind, n.title, n.time, JSON.stringify(n));
-      if (!row.changes) return false;
-      db.prepare(
-        "DELETE FROM inbox WHERE uid=? AND id IN (SELECT id FROM inbox WHERE uid=? ORDER BY id DESC LIMIT -1 OFFSET 200)",
-      ).run(uid, uid);
-      if (muted || (kind !== "risk" && quiet(p, n.time))) return false;
-      if (
-        db
-          .prepare(
-            "SELECT 1 FROM inbox WHERE uid=? AND symbol=? AND kind=? AND title=? AND delivered=1 AND time>?",
+      return db.transaction(async () => {
+        await db.one("SELECT 1 FROM users WHERE id=$1 FOR UPDATE", uid);
+        const kind = n.category ?? "signal",
+          p = await prefs(uid);
+        const row = await db.one(
+          "INSERT INTO inbox(uid,symbol,kind,title,time,data) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id",
+          uid,
+          symbol,
+          kind,
+          n.title,
+          n.time,
+          n,
+        );
+        if (!row) return false;
+        await db.query(
+          "DELETE FROM inbox WHERE id IN (SELECT id FROM inbox WHERE uid=$1 ORDER BY id DESC OFFSET 200)",
+          uid,
+        );
+        if (muted || (kind !== "risk" && quiet(p, n.time))) return false;
+        if (
+          await db.one(
+            "SELECT 1 FROM inbox WHERE uid=$1 AND symbol=$2 AND kind=$3 AND title=$4 AND delivered AND time>$5 LIMIT 1",
+            uid,
+            symbol,
+            kind,
+            n.title,
+            n.time - p.cooldown * 60,
           )
-          .get(uid, symbol, kind, n.title, n.time - p.cooldown * 60)
-      )
-        return false;
-      db.prepare("UPDATE inbox SET delivered=1 WHERE id=?").run(
-        row.lastInsertRowid,
-      );
-      return true;
+        )
+          return false;
+        await db.query("UPDATE inbox SET delivered=true WHERE id=$1", row.id);
+        return true;
+      });
     },
-    messages(uid: number, lang: Language): MessageRow[] {
-      return db
-        .prepare("SELECT * FROM inbox WHERE uid=? ORDER BY id DESC LIMIT 200")
-        .all(uid)
-        .map((r) => ({
-          ...localize(JSON.parse(String(r.data)), lang),
-          id: Number(r.id),
-          symbol: String(r.symbol),
-          category: r.kind as Notice["category"],
-          read: !!r.seen,
-          severity:
-            r.kind === "risk"
-              ? "critical"
-              : r.kind === "report"
-                ? "info"
-                : "important",
-        }));
+    async messages(uid: number, lang: Language): Promise<MessageRow[]> {
+      return (
+        await db.all(
+          "SELECT * FROM inbox WHERE uid=$1 ORDER BY id DESC LIMIT 200",
+          uid,
+        )
+      ).map((r) => ({
+        ...localize(r.data, lang),
+        id: Number(r.id),
+        symbol: String(r.symbol),
+        category: r.kind as Notice["category"],
+        read: !!r.seen,
+        severity:
+          r.kind === "risk"
+            ? "critical"
+            : r.kind === "report"
+              ? "info"
+              : "important",
+      }));
     },
     read(uid: number, id: number, seen: boolean) {
-      db.prepare("UPDATE inbox SET seen=? WHERE uid=? AND (id=? OR ?=0)").run(
-        Number(seen),
+      return db.query(
+        "UPDATE inbox SET seen=$1 WHERE uid=$2 AND (id=$3 OR $3=0)",
+        seen,
         uid,
-        id,
         id,
       );
     },
     saveTest(uid: number, v: Omit<Saved, "id">) {
-      db.prepare("INSERT INTO simulations(uid,data) VALUES(?,?)").run(
-        uid,
-        JSON.stringify(v),
-      );
-      db.prepare(
-        "DELETE FROM simulations WHERE uid=? AND id IN (SELECT id FROM simulations WHERE uid=? ORDER BY id DESC LIMIT -1 OFFSET 30)",
-      ).run(uid, uid);
+      return db.transaction(async () => {
+        await db.query(
+          "INSERT INTO simulations(uid,data) VALUES($1,$2)",
+          uid,
+          v,
+        );
+        await db.query(
+          "DELETE FROM simulations WHERE id IN (SELECT id FROM simulations WHERE uid=$1 ORDER BY id DESC OFFSET 30)",
+          uid,
+        );
+      });
     },
-    saved(uid: number): Saved[] {
-      return db
-        .prepare("SELECT * FROM simulations WHERE uid=? ORDER BY id DESC")
-        .all(uid)
-        .map((r) => ({ ...JSON.parse(String(r.data)), id: Number(r.id) }));
+    async saved(uid: number): Promise<Saved[]> {
+      return (
+        await db.all(
+          "SELECT * FROM simulations WHERE uid=$1 ORDER BY id DESC",
+          uid,
+        )
+      ).map((r) => ({ ...r.data, id: r.id }));
     },
     remove(uid: number, id: number) {
-      db.prepare("DELETE FROM simulations WHERE uid=? AND id=?").run(uid, id);
+      return db.query(
+        "DELETE FROM simulations WHERE uid=$1 AND id=$2",
+        uid,
+        id,
+      );
     },
   };
 }

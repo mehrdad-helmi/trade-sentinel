@@ -1,14 +1,32 @@
 services:
   sentinel:
     build: .
+    depends_on:
+      database:
+        condition: service_healthy
     ports:
       - "127.0.0.1:3000:3000"
     environment:
+      DATABASE_URL: postgresql://chita:${POSTGRES_PASSWORD:?Set a local alphanumeric database password}@database/chita
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}
     restart: unless-stopped
     volumes:
       - monitor:/app/data
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: chita
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local alphanumeric database password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "chita"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 volumes:
+  pgdata:
   monitor:

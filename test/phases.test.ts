@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { testDatabase } from "./database.ts";
 import { expect, it } from "vitest";
 import { accounts } from "../src/accounts.ts";
 import { center } from "../src/center.ts";
@@ -7,13 +7,16 @@ import { portfolio, standard, quiet, type Row } from "../src/portfolio.ts";
 import { defaults, strategy, validate, type Notice } from "../src/model.ts";
 import { simulateExit, replay, type History, type Bar } from "../src/engine.ts";
 
-function fixture() {
-  const db = new DatabaseSync(":memory:");
+async function fixture() {
+  const db = await testDatabase();
   accounts(db);
-  db.exec("INSERT INTO users(id) VALUES(1),(2)");
+  await db.query("INSERT INTO users(id) VALUES(1),(2)");
+  await db.query(
+    "INSERT INTO user_markets(uid,symbol) VALUES(1,'ETHUSDT'),(2,'ETHUSDT')",
+  );
   const store = workspaces(db),
     hub = center(db);
-  store.refresh(
+  await store.refresh(
     new Map([
       ["ETHUSDT", true],
       ["BTCUSDT", true],
@@ -21,16 +24,16 @@ function fixture() {
   );
   return { db, store, hub };
 }
-it("persists favorites per account and leaves configured positions alone on removal", () => {
-  const { hub, store, db } = fixture();
-  hub.favorite(1, "BTCUSDT", true);
-  hub.favorite(1, "BTCUSDT", true);
-  expect(store.subscribers("BTCUSDT")).toEqual([1]);
-  expect(hub.list(2)).toHaveLength(1);
-  expect(center(db).list(1)).toHaveLength(2);
-  hub.favorite(1, "BTCUSDT", false);
-  expect(store.subscribers("BTCUSDT")).toEqual([]);
-  store.save(1, "BTCUSDT", {
+it("persists favorites per account and leaves configured positions alone on removal", async () => {
+  const { hub, store, db } = await fixture();
+  await hub.favorite(1, "BTCUSDT", true);
+  await hub.favorite(1, "BTCUSDT", true);
+  expect(await store.subscribers("BTCUSDT")).toEqual([1]);
+  expect(await hub.list(2)).toHaveLength(1);
+  expect(await center(db).list(1)).toHaveLength(2);
+  await hub.favorite(1, "BTCUSDT", false);
+  expect(await store.subscribers("BTCUSDT")).toEqual([]);
+  await store.save(1, "BTCUSDT", {
     custom: true,
     asOf: 10,
     history: [],
@@ -48,11 +51,12 @@ it("persists favorites per account and leaves configured positions alone on remo
     lastReport: 10,
     states: { Long: { stage: "Watching" }, Short: { stage: "Watching" } },
   });
-  hub.favorite(1, "BTCUSDT", true);
-  hub.favorite(1, "BTCUSDT", false);
-  expect(store.subscribers("BTCUSDT")).toEqual([1]);
-  expect(store.read(1, "BTCUSDT")?.settings.position?.side).toBe("Short");
-  db.close();
+  await hub.favorite(1, "BTCUSDT", true);
+  await hub.favorite(1, "BTCUSDT", false);
+  expect(await store.subscribers("BTCUSDT")).toEqual([1]);
+  expect((await store.read(1, "BTCUSDT"))?.settings.position?.side).toBe(
+    "Short",
+  );
 });
 it("separates currencies, ranks by liquidation distance and counts unavailable positions without estimating them", () => {
   const row: Row = {
@@ -92,16 +96,16 @@ it("separates currencies, ranks by liquidation distance and counts unavailable p
     ["IRT", { profit: 0, count: 1, margin: 50, missing: 1 }],
   ]);
 });
-it("respects Tehran overnight quiet hours, deduplication, cooldown, muting, ownership and report scheduling", () => {
-  const { hub, db } = fixture(),
+it("respects Tehran overnight quiet hours, deduplication, cooldown, muting, ownership and report scheduling", async () => {
+  const { hub, db } = await fixture(),
     prefs = { ...standard, quietStart: 22, quietEnd: 6, digest: 60 };
   const time = 20 * 3600;
-  expect(hub.save(1, prefs, 0)).toBe(true);
-  expect(hub.save(2, { ...prefs, quietStart: 24 }, 0)).toBe(false);
+  expect(await hub.save(1, prefs, 0)).toBe(true);
+  expect(await hub.save(2, { ...prefs, quietStart: 24 }, 0)).toBe(false);
   expect(quiet(prefs, time)).toBe(true);
-  expect(hub.due(time)).toEqual([]);
-  expect(hub.due(time + 8 * 3600)).toEqual([1]);
-  expect(hub.due(time + 8 * 3600 + 5)).toEqual([]);
+  expect(await hub.due(time)).toEqual([]);
+  expect(await hub.due(time + 8 * 3600)).toEqual([1]);
+  expect(await hub.due(time + 8 * 3600 + 5)).toEqual([]);
   const n: Notice = {
     time,
     price: 100,
@@ -109,21 +113,24 @@ it("respects Tehran overnight quiet hours, deduplication, cooldown, muting, owne
     body: "test",
     category: "price",
   };
-  expect(hub.record(1, "BTCUSDT", n)).toBe(false);
-  expect(hub.record(1, "BTCUSDT", n)).toBe(false);
-  expect(hub.messages(1, "en")).toHaveLength(1);
+  expect(await hub.record(1, "BTCUSDT", n)).toBe(false);
+  expect(await hub.record(1, "BTCUSDT", n)).toBe(false);
+  expect(await hub.messages(1, "en")).toHaveLength(1);
   const risk: Notice = { ...n, category: "risk" };
-  expect(hub.record(1, "BTCUSDT", risk)).toBe(true);
-  expect(hub.record(1, "BTCUSDT", { ...risk, time: time + 10 })).toBe(false);
-  expect(hub.record(1, "BTCUSDT", { ...risk, time: time + 301 })).toBe(true);
-  expect(hub.record(1, "ETHUSDT", risk, true)).toBe(false);
-  const id = hub.messages(1, "en")[0].id;
-  hub.read(2, id, true);
-  expect(hub.messages(1, "en")[0].read).toBe(false);
-  hub.read(1, id, true);
-  expect(hub.messages(1, "en")[0].read).toBe(true);
-  expect(hub.messages(2, "en")).toEqual([]);
-  db.close();
+  expect(await hub.record(1, "BTCUSDT", risk)).toBe(true);
+  expect(await hub.record(1, "BTCUSDT", { ...risk, time: time + 10 })).toBe(
+    false,
+  );
+  expect(await hub.record(1, "BTCUSDT", { ...risk, time: time + 301 })).toBe(
+    true,
+  );
+  expect(await hub.record(1, "ETHUSDT", risk, true)).toBe(false);
+  const id = (await hub.messages(1, "en"))[0].id;
+  await hub.read(2, id, true);
+  expect((await hub.messages(1, "en"))[0].read).toBe(false);
+  await hub.read(1, id, true);
+  expect((await hub.messages(1, "en"))[0].read).toBe(true);
+  expect(await hub.messages(2, "en")).toEqual([]);
 });
 const bar = (time: number): Bar => ({
   open: 100,

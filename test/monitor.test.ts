@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { DatabaseSync } from "node:sqlite";
+import { testDatabase } from "./database.ts";
 import { changes } from "../src/alerts";
 import { defaults, validate, pnl, distance, zones } from "../src/model";
 import { archive } from "../src/market";
@@ -78,17 +78,16 @@ it("uses confirmed nearby turns only", () => {
     above: [{ value: 110, hits: 1 }],
   });
 });
-it("restores contiguous history across restarts without fabricating missing bars", () => {
-  const db = new DatabaseSync(":memory:");
+it("restores contiguous history across restarts without fabricating missing bars", async () => {
+  const db = await testDatabase();
   const h = { "1h": series(150, 3600), "15m": series(600, 900) } as History;
-  archive(db).record(h);
-  const saved = archive(db).read({ ...h, "15m": h["15m"].slice(100) });
+  await archive(db).record(h);
+  const saved = await archive(db).read({ ...h, "15m": h["15m"].slice(100) });
   expect(saved["15m"]).toHaveLength(600);
-  db.exec("DELETE FROM candles WHERE frame='15m' AND time=89100");
+  await db.query("DELETE FROM candles WHERE frame='15m' AND time=89100");
   expect(
-    archive(db).read({ ...h, "15m": h["15m"].slice(100) })["15m"],
+    (await archive(db).read({ ...h, "15m": h["15m"].slice(100) }))["15m"],
   ).toHaveLength(500);
-  db.close();
 });
 it("truncates to available data and gives no win rate with no signals", () => {
   const h = { "1h": series(150, 3600), "15m": series(600, 900) } as History;

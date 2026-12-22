@@ -1,0 +1,28 @@
+name: chita-database
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: chita-postgres
+    env_file: .env.database
+    restart: unless-stopped
+    mem_limit: 384m
+    shm_size: 64m
+    command: ["postgres", "-c", "max_connections=30", "-c", "shared_buffers=64MB", "-c", "work_mem=2MB", "-c", "maintenance_work_mem=32MB", "-c", "log_min_error_statement=panic"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [production, staging]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+volumes:
+  pgdata:
+    name: chita_pgdata
+networks:
+  production:
+    name: chita-production-db
+    internal: true
+  staging:
+    name: chita-staging-db
+    internal: true

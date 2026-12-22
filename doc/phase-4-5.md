@@ -21,6 +21,6 @@ Read-only staging. No execution, deployment or credentials. Verify in both langu
 
 ## Verification
 
-Run `node scripts/bench.ts` for the synthetic shared analysis workload (20 symbols, 360 bars per native interval, two sets of decisions per symbol). One local Node 24 run measured 2327 ms cold, 11 ms cached, 322 ms at the five-minute rollover, up to 249 MiB process RSS. Excludes HTTP, SQLite, initial strategy replay and concurrent backtests. Measure again on the VPS before planning capacity.
+Run `node scripts/bench.ts` for the synthetic shared analysis workload (20 symbols, 360 bars per native interval, two sets of decisions per symbol). One local Node 24 run measured 2327 ms cold, 11 ms cached, 322 ms at the five-minute rollover, up to 249 MiB process RSS. Excludes HTTP, database I/O, initial strategy replay and concurrent backtests. Measure again on the VPS before planning capacity.
 
 For a new release, bump package.json and src/lens.ts together. Prepend the same version heading and bullets to the change history chapter in both Markdown guides. The first entry supplies the modal. Dismissal is keyed to the authenticated account and release.

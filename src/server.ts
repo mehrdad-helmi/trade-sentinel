@@ -10,7 +10,7 @@ import {
 import { book } from "./logbook.ts";
 import { rank, depth, type RadarRow } from "./radar.ts";
 import { quiet } from "./portfolio.ts";
-import { statSync } from "node:fs";
+
 import { readFile } from "node:fs/promises";
 import { center } from "./center.ts";
 import type { Row, Prefs } from "./portfolio.ts";
@@ -26,7 +26,8 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { Server } from "socket.io";
-import { DatabaseSync } from "node:sqlite";
+import { Database } from "./database.ts";
+import { isDeepStrictEqual } from "node:util";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -71,10 +72,21 @@ if (
   throw Error("Use an HTTPS origin without a trailing slash");
 const clock = () => Math.floor(Date.now() / 1000);
 mkdirSync("data", { recursive: true });
-const db = new DatabaseSync("data/monitor.sqlite");
-db.exec(
-  "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL",
-);
+const db = new Database(process.env.DATABASE_URL);
+await db.initialize();
+function logFailure(task: string, error: unknown) {
+  const code = (error as { code?: string })?.code;
+  const http =
+    error instanceof Error && /^Nobitex HTTP [0-9]+$/.test(error.message);
+  console.warn(
+    task,
+    http
+      ? (error as Error).message
+      : code && /^[0-9A-Z]{5}$/.test(code)
+        ? "PostgreSQL " + code
+        : "Update failed",
+  );
+}
 const users = accounts(db);
 const journal = archive(db);
 const store = workspaces(db),
@@ -86,7 +98,7 @@ let radar: RadarRow[] = [],
   radarTime = 0,
   depthBusy = false;
 const books = new Map<string, Depth>();
-let available = store.list();
+let available = await store.list();
 const reset = (): Record<Side, State> => ({
   Long: { stage: "Watching" },
   Short: { stage: "Watching" },
@@ -111,8 +123,8 @@ const allowed = (host?: string, origin?: string) =>
     : !!host &&
       /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host) &&
       (!origin || origin === "http://" + host || origin === "https://" + host);
-const who = (req: { headers: { cookie?: string } }) =>
-  users.verify(sessionKey(req.headers.cookie))!;
+const authenticated = new WeakMap<object, number>();
+const who = (req: object) => authenticated.get(req)!;
 const attempts = new Map<string, number>();
 setInterval(() => attempts.clear(), 60000).unref();
 api.addHook("onRequest", async (req, res) => {
@@ -135,11 +147,13 @@ api.addHook("onRequest", async (req, res) => {
     if (count > (auth ? 20 : 100)) return res.code(429).send({ error: "slow" });
     if (auth) return;
   }
-  if (!who(req)) return res.code(401).send({ error: "expired" });
+  const uid = await users.verify(sessionKey(req.headers.cookie));
+  if (uid) authenticated.set(req, uid);
+  else return res.code(401).send({ error: "expired" });
 });
-const checkDb = db.prepare("SELECT 1 FROM users LIMIT 1");
+
 api.get("/healthz", async () => {
-  checkDb.get();
+  await db.query("SELECT 1 FROM users LIMIT 1");
   return { ok: true, revision: process.env.REVISION ?? "local" };
 });
 // Expose only the webfont. Neither the license nor other data files are public.
@@ -184,57 +198,63 @@ api.get("/api/paper", async (req) =>
 );
 api.post("/api/release", async (req) => {
   const uid = who(req);
-  log.dismiss(uid, version);
-  push(uid);
+  await log.dismiss(uid, version);
+  await push(uid);
   return { ok: true };
 });
 api.get("/api/markets", async () => ({ symbols: available }));
-const bot = telegramBot(TELEGRAM_TOKEN, users, push);
+const bot = telegramBot(TELEGRAM_TOKEN, users, (uid) => {
+  void push(uid).catch((e) => logFailure("Telegram refresh", e));
+});
 const hub = center(db);
 const admin = (uid: number) => String(uid) === process.env.CHITA_ADMIN_ID;
-function rows(uid: number): Row[] {
-  return hub.list(uid).map((r) => {
-    const symbol = String(r.symbol),
-      w = store.read(uid, symbol, false),
-      s = w?.settings,
-      m = markets.get(symbol);
-    const live =
-      r.active &&
-      m?.status === "Live" &&
-      w &&
-      clock() - w.asOf < 45 &&
-      clock() - w.asOf >= 0;
-    const current = (side: Side) =>
-      s && w && m?.bars
-        ? effective(s, w.states[side], m.bars["1h"])
-        : s?.mode === "Adaptive"
-          ? undefined
-          : s;
-    return {
-      symbol,
-      star: !!r.star,
-      active: !!r.active,
-      asOf: w?.asOf ?? 0,
-      price: live ? m.price : undefined,
-      series: live ? (m.bars?.["1h"].slice(-24).map((b) => b.close) ?? []) : [],
-      prices: s?.prices ?? [],
-      position: s?.position,
-      warning: s?.warning ?? 5,
-      long: w?.states.Long.stage,
-      short: w?.states.Short.stage,
-      support: current("Short")?.support,
-      level: current("Long")?.level,
-      muted: s?.muted,
-    };
-  });
+async function rows(uid: number): Promise<Row[]> {
+  return Promise.all(
+    (await hub.list(uid)).map(async (r) => {
+      const symbol = String(r.symbol),
+        w = await store.read(uid, symbol, false),
+        s = w?.settings,
+        m = markets.get(symbol);
+      const live =
+        r.active &&
+        m?.status === "Live" &&
+        w &&
+        clock() - w.asOf < 45 &&
+        clock() - w.asOf >= 0;
+      const current = (side: Side) =>
+        s && w && m?.bars
+          ? effective(s, w.states[side], m.bars["1h"])
+          : s?.mode === "Adaptive"
+            ? undefined
+            : s;
+      return {
+        symbol,
+        star: !!r.star,
+        active: !!r.active,
+        asOf: w?.asOf ?? 0,
+        price: live ? m.price : undefined,
+        series: live
+          ? (m.bars?.["1h"].slice(-24).map((b) => b.close) ?? [])
+          : [],
+        prices: s?.prices ?? [],
+        position: s?.position,
+        warning: s?.warning ?? 5,
+        long: w?.states.Long.stage,
+        short: w?.states.Short.stage,
+        support: current("Short")?.support,
+        level: current("Long")?.level,
+        muted: s?.muted,
+      };
+    }),
+  );
 }
 api.get("/api/portfolio", async (req) => {
   const uid = who(req);
   return {
     uid,
-    rows: rows(uid),
-    messages: hub.messages(uid, users.profile(uid).language),
-    prefs: hub.prefs(uid),
+    rows: await rows(uid),
+    messages: await hub.messages(uid, (await users.profile(uid)).language),
+    prefs: await hub.prefs(uid),
     admin: admin(uid),
   };
 });
@@ -246,12 +266,12 @@ api.post("/api/favorite", async (req, res) => {
     (on && !available.includes(symbol))
   )
     return res.code(400).send({ error: "market" });
-  hub.favorite(who(req), symbol, on);
+  await hub.favorite(who(req), symbol, on);
   if (on) schedule(symbol);
   return { ok: true };
 });
 api.post("/api/preferences", async (req, res) =>
-  hub.save(who(req), req.body as Prefs, clock())
+  (await hub.save(who(req), req.body as Prefs, clock()))
     ? { ok: true }
     : res.code(400).send({ error: "invalidSettings" }),
 );
@@ -259,7 +279,7 @@ api.post("/api/read", async (req, res) => {
   const { id, seen } = (req.body ?? {}) as { id: number; seen: boolean };
   if (!Number.isSafeInteger(id) || id < 0 || typeof seen !== "boolean")
     return res.code(400).send({ error: "invalidSettings" });
-  hub.read(who(req), id, seen);
+  await hub.read(who(req), id, seen);
   return { ok: true };
 });
 api.get("/api/results", async (req) => hub.saved(who(req)));
@@ -267,7 +287,7 @@ api.post("/api/remove-result", async (req, res) => {
   const id = (req.body as { id?: number })?.id;
   if (!id || !Number.isSafeInteger(id))
     return res.code(400).send({ error: "invalidTest" });
-  hub.remove(who(req), id);
+  await hub.remove(who(req), id);
   return { ok: true };
 });
 let failed = 0,
@@ -278,6 +298,7 @@ let cpuStart = process.cpuUsage(),
   usage = 0;
 api.get("/api/system", async (req, res) => {
   if (!admin(who(req))) return res.code(403).send({ error: "origin" });
+  const tracked = await needed();
   const elapsed = performance.now() - wall;
   if (elapsed > 500) {
     const diff = process.cpuUsage(cpuStart);
@@ -289,28 +310,35 @@ api.get("/api/system", async (req, res) => {
     ...traffic,
     cpu: usage,
     ram: process.memoryUsage().rss / 1048576,
-    db: statSync("data/monitor.sqlite").size / 1048576,
+    db:
+      Number(
+        (await db.one("SELECT pg_database_size(current_database()) AS bytes"))!
+          .bytes,
+      ) / 1048576,
     analysisMs,
     gaps,
     failed,
-    stale: needed().filter(
+    stale: tracked.filter(
       (s) =>
         !markets.get(s)?.asOf ||
         clock() - markets.get(s)!.asOf! >= 45 ||
         markets.get(s)?.status !== "Live",
     ).length,
-    tracked: needed().length,
+    tracked: tracked.length,
   };
 });
-function send(uid: number, text: string) {
-  if (bot.info(uid).telegram)
-    void bot.send(uid, text).then((ok) => {
-      if (!ok) failed++;
-    });
+async function send(uid: number, text: string) {
+  if ((await bot.info(uid)).telegram)
+    void bot
+      .send(uid, text)
+      .then((ok) => {
+        if (!ok) failed++;
+      })
+      .catch((e) => logFailure("Telegram send", e));
 }
-function reports() {
-  for (const uid of hub.due(clock())) {
-    const list = rows(uid).filter((r) => !r.muted);
+async function reports() {
+  for (const uid of await hub.due(clock())) {
+    const list = (await rows(uid)).filter((r) => !r.muted);
     if (!list.length) continue;
 
     const render = (lang: Language) => {
@@ -336,7 +364,7 @@ function reports() {
           .slice(0, 3500),
       };
     };
-    dispatch(uid, "", {
+    await dispatch(uid, "", {
       ...render("en"),
       fa: render("fa"),
       price: 0,
@@ -367,9 +395,9 @@ function overview(symbol: string) {
         : undefined,
   };
 }
-function snapshot(uid: number, symbol: string) {
-  const profile = users.profile(uid),
-    work = store.read(uid, symbol);
+async function snapshot(uid: number, symbol: string) {
+  const profile = await users.profile(uid),
+    work = await store.read(uid, symbol);
   return {
     status: "Connecting",
     ...markets.get(symbol),
@@ -377,44 +405,55 @@ function snapshot(uid: number, symbol: string) {
     symbol,
     history: work?.history.map((n) => localize(n, profile.language)) ?? [],
     profile,
-    showHelp: users.needsHelp(uid),
-    release: log.seen(uid) !== version,
+    showHelp: await users.needsHelp(uid),
+    release: (await log.seen(uid)) !== version,
     depth:
       clock() - (books.get(symbol)?.time ?? 0) < 60
         ? books.get(symbol)
         : undefined,
     ...overview(symbol),
-    ...bot.info(uid),
+    ...(await bot.info(uid)),
   };
 }
-function push(uid: number, symbol?: string) {
+async function push(uid: number, symbol?: string) {
   for (const socket of io.sockets.sockets.values()) {
     if (socket.data.uid !== uid || (symbol && socket.data.symbol !== symbol))
       continue;
-    if (users.verify(socket.data.key) !== uid) socket.disconnect(true);
-    else socket.emit("snapshot", snapshot(uid, socket.data.symbol));
+    if ((await users.verify(socket.data.key)) !== uid) socket.disconnect(true);
+    else socket.emit("snapshot", await snapshot(uid, socket.data.symbol));
   }
 }
 io.use(async (socket, next) => {
-  const key = sessionKey(socket.handshake.headers.cookie),
-    uid = users.verify(key);
-  if (!uid || socket.handshake.auth?.uid !== uid) return next(Error("expired"));
-  const symbol = socket.handshake.auth.symbol ?? initialPair;
-  if (!available.includes(symbol)) await firstCatalog;
-  if (!validSymbol(symbol) || !available.includes(symbol))
-    return next(Error("market"));
-  socket.data = { uid, key, symbol };
-  next();
+  try {
+    const key = sessionKey(socket.handshake.headers.cookie),
+      uid = await users.verify(key);
+    if (!uid || socket.handshake.auth?.uid !== uid)
+      return next(Error("expired"));
+    const symbol = socket.handshake.auth.symbol ?? initialPair;
+    if (!available.includes(symbol)) await firstCatalog;
+    if (!validSymbol(symbol) || !available.includes(symbol))
+      return next(Error("market"));
+    socket.data = { uid, key, symbol };
+    next();
+  } catch (e) {
+    logFailure("Socket authentication", e);
+    next(Error("unavailable"));
+  }
 });
-io.on("connection", (socket) => {
-  const { uid, symbol } = socket.data;
-  store.add(uid, symbol);
-  socket.emit("snapshot", snapshot(uid, symbol));
-  schedule(symbol);
+io.on("connection", async (socket) => {
+  try {
+    const { uid, symbol } = socket.data;
+    await store.add(uid, symbol);
+    socket.emit("snapshot", await snapshot(uid, symbol));
+    schedule(symbol);
+  } catch (e) {
+    logFailure("Socket initialization", e);
+    socket.disconnect(true);
+  }
 });
-function revoke(cookie?: string) {
+async function revoke(cookie?: string) {
   const key = sessionKey(cookie);
-  users.revoke(key);
+  await users.revoke(key);
   for (const client of io.sockets.sockets.values())
     if (client.data.key === key) client.disconnect(true);
 }
@@ -426,21 +465,20 @@ for (const action of ["login", "signup"]) {
       return res.code(403).send({ error: "closed" });
     const result = await users.authenticate(req.body, action === "signup");
     if (!result) return res.code(400).send({ error: action });
-    store.add(result.uid);
-    revoke(req.headers.cookie);
+    await revoke(req.headers.cookie);
     res.header(
       "Set-Cookie",
       "chita=" + result.token + attributes + "; Max-Age=604800",
     );
-    return users.profile(result.uid);
+    return await users.profile(result.uid);
   });
 }
 api.post("/api/logout", async (req, res) => {
-  revoke(req.headers.cookie);
+  await revoke(req.headers.cookie);
   res.header("Set-Cookie", "chita=" + attributes + "; Max-Age=0");
   return { ok: true };
 });
-api.get("/api/me", async (req) => users.profile(who(req)));
+api.get("/api/me", async (req) => await users.profile(who(req)));
 api.get("/api/status", async (req, res) => {
   const symbol = (req.query as { symbol?: string }).symbol ?? initialPair;
   if (!available.includes(symbol))
@@ -449,24 +487,24 @@ api.get("/api/status", async (req, res) => {
 });
 api.post("/api/help-seen", async (req) => {
   const uid = who(req);
-  users.dismissHelp(uid);
-  push(uid);
+  await users.dismissHelp(uid);
+  await push(uid);
   return { ok: true };
 });
 api.post("/api/language", async (req, res) => {
   const uid = who(req),
     language = (req.body as any)?.language;
   if (!isLanguage(language)) return res.code(400).send({ error: "language" });
-  db.prepare("UPDATE users SET language=? WHERE id=?").run(language, uid);
-  push(uid);
-  return users.profile(uid);
+  await db.query("UPDATE users SET language=$1 WHERE id=$2", language, uid);
+  await push(uid);
+  return await users.profile(uid);
 });
 api.post("/api/link", async (req, res) => {
-  const url = bot.link(who(req));
+  const url = await bot.link(who(req));
   return url ? { url } : res.code(409).send({ error: "botUnavailable" });
 });
 api.post("/api/unlink", async (req) => {
-  bot.unlink(who(req));
+  await bot.unlink(who(req));
   return { ok: true };
 });
 const tests = new Map<number, number>();
@@ -475,7 +513,10 @@ api.post("/api/test", async (req, res) => {
   if (clock() - (tests.get(uid) ?? 0) < 10)
     return res.code(429).send({ error: "slow" });
   tests.set(uid, clock());
-  return (await bot.send(uid, i18n(users.profile(uid).language).t("bot.test")))
+  return (await bot.send(
+    uid,
+    i18n((await users.profile(uid)).language).t("bot.test"),
+  ))
     ? { ok: true }
     : res.code(502).send({ error: "sendFailed" });
 });
@@ -483,55 +524,60 @@ api.post("/api/settings", async (req, res) => {
   const symbol = (req.body as any)?.symbol ?? initialPair;
   if (!validSymbol(symbol) || !available.includes(symbol))
     return res.code(400).send({ error: "market" });
-  const uid = who(req),
-    work = store.read(uid, symbol) ?? {
-      settings: defaults(0),
-      states: reset(),
-      history: [],
-      asOf: 0,
-      lastReport: clock(),
-    };
+  const uid = who(req);
   try {
-    const input = req.body as Settings;
-    const settings = validate(
-      input.mode === "Adaptive"
-        ? {
-            ...input,
-            level: work.settings.level,
-            support: work.settings.support,
-          }
-        : input,
-    );
-    const changed = (
-      [
-        "level",
-        "support",
-        "hours",
-        "volume",
-        "body",
-        "mode",
-        "alignment",
-        "liquidity",
-      ] as const
-    ).some((k) => settings[k] !== work.settings[k]);
-    const riskChanged =
-      JSON.stringify(settings.position) !==
-        JSON.stringify(work.settings.position) ||
-      settings.warning !== work.settings.warning;
-    store.save(uid, symbol, {
-      ...work,
-      custom: true,
-      settings,
-      ...(riskChanged ? { resetRisk: true } : {}),
-      ...(changed ? { states: reset(), asOf: 0 } : {}),
-      lastReport: clock(),
+    await db.transaction(async () => {
+      await store.lock(uid, symbol);
+      const work = (await store.read(uid, symbol)) ?? {
+        settings: defaults(0),
+        states: reset(),
+        history: [],
+        asOf: 0,
+        lastReport: clock(),
+      };
+      const input = req.body as Settings;
+      const settings = validate(
+        input.mode === "Adaptive"
+          ? {
+              ...input,
+              level: work.settings.level,
+              support: work.settings.support,
+            }
+          : input,
+      );
+      const changed = (
+        [
+          "level",
+          "support",
+          "hours",
+          "volume",
+          "body",
+          "mode",
+          "alignment",
+          "liquidity",
+        ] as const
+      ).some((k) => settings[k] !== work.settings[k]);
+      const riskChanged =
+        !isDeepStrictEqual(settings.position, work.settings.position) ||
+        settings.warning !== work.settings.warning;
+      await store.save(
+        uid,
+        symbol,
+        {
+          ...work,
+          custom: true,
+          settings,
+          ...(riskChanged ? { resetRisk: true } : {}),
+          ...(changed ? { states: reset(), asOf: 0 } : {}),
+          lastReport: clock(),
+        },
+        true,
+        [],
+      );
+      if (changed || !isDeepStrictEqual(settings.plan, work.settings.plan))
+        await log.reset(uid, symbol, clock());
     });
-    if (
-      changed ||
-      JSON.stringify(settings.plan) !== JSON.stringify(work.settings.plan)
-    )
-      log.reset(uid, symbol, clock());
-    push(uid, symbol);
+    await push(uid, symbol);
     schedule(symbol);
     return { ok: true };
   } catch (e) {
@@ -543,7 +589,7 @@ api.post("/api/backtest", async (req, res) => {
   const symbol = (req.body as any)?.symbol ?? initialPair;
   if (!validSymbol(symbol) || !available.includes(symbol))
     return res.code(400).send({ error: "market" });
-  const work = store.read(who(req), symbol),
+  const work = await store.read(who(req), symbol),
     market = markets.get(symbol);
   if (!market) return res.code(409).send({ error: "waiting" });
   if (!work) return res.code(409).send({ error: "waiting" });
@@ -620,7 +666,7 @@ api.post("/api/backtest", async (req, res) => {
     };
     const end = market.bars["15m"].at(-1)!.time + 900 - offset * 86400;
     const h = await extend(
-      journal.read(market.bars, symbol),
+      await journal.read(market.bars, symbol),
       end,
       days,
       symbol,
@@ -653,7 +699,7 @@ api.post("/api/backtest", async (req, res) => {
     }
     const { start, total, drawdown, winRate, sample, average, factor, reward } =
       result;
-    hub.saveTest(who(req), {
+    await hub.saveTest(who(req), {
       time: clock(),
       symbol,
       side,
@@ -684,22 +730,25 @@ api.post("/api/backtest", async (req, res) => {
     testing = false;
   }
 });
-function dispatch(uid: number, symbol: string, n: Notice) {
+async function dispatch(uid: number, symbol: string, n: Notice) {
   if (
-    !hub.record(
+    !(await hub.record(
       uid,
       symbol,
       n,
-      !!symbol && !!store.read(uid, symbol)?.settings.muted,
-    )
+      !!symbol && !!(await store.read(uid, symbol))?.settings.muted,
+    ))
   )
     return;
-  const lang = users.profile(uid).language,
+  const lang = (await users.profile(uid)).language,
     v = localize(n, lang);
   for (const client of io.sockets.sockets.values())
-    if (client.data.uid === uid && users.verify(client.data.key) === uid)
+    if (
+      client.data.uid === uid &&
+      (await users.verify(client.data.key)) === uid
+    )
       client.emit("alert", { ...v, symbol });
-  send(
+  await send(
     uid,
     [
       symbol ? pair(symbol).label + " · " + decimal(n.price) : "",
@@ -733,7 +782,7 @@ function crossings(
     }),
   );
 }
-function evaluateUser(
+async function evaluateUser(
   uid: number,
   symbol: string,
   work: Workspace,
@@ -776,7 +825,7 @@ function evaluateUser(
   }
   const studies = markets.get(symbol)?.studies;
   if (studies) {
-    const fresh = log.scan(uid, symbol, s, studies, price, now, resume);
+    const fresh = await log.scan(uid, symbol, s, studies, price, now, resume);
     notices.push(...fresh);
     out.push(...fresh);
   }
@@ -806,7 +855,7 @@ function evaluateUser(
     out.push(n);
     lastReport = now;
   }
-  store.save(
+  await store.save(
     uid,
     symbol,
     {
@@ -816,23 +865,21 @@ function evaluateUser(
       price,
       asOf: now,
       lastReport,
-      history: [...notices.reverse(), ...work.history]
-        .sort((a, b) => b.time - a.time)
-        .slice(0, 100),
+      history: work.history,
     },
     false,
-    notices.length > 0,
+    notices,
   );
-  out.forEach((n) => dispatch(uid, symbol, n));
+  return out;
 }
 
 let stopping = false,
   discoveryBusy = false;
 const running = new Set<string>();
-function needed() {
+async function needed() {
   return [
     ...new Set([
-      ...store.monitored(),
+      ...(await store.monitored()),
       "BTCUSDT",
       "ETHUSDT",
       ...[...io.sockets.sockets.values()].map((s) => String(s.data.symbol)),
@@ -854,8 +901,8 @@ async function discover() {
       available.every((s) => found.get(s))
     )
       return;
-    store.refresh(found);
-    available = store.list();
+    await store.refresh(found);
+    available = await store.list();
     for (const s of io.sockets.sockets.values()) {
       s.emit("markets", available);
       if (!available.includes(s.data.symbol)) s.emit("unavailable");
@@ -872,6 +919,7 @@ function schedule(symbol: string) {
   void update(symbol)
     .catch((e) => {
       if (stopping) return;
+      logFailure("Market update", e);
       const reason =
         e instanceof Error && /^Nobitex HTTP [0-9]+$/.test(e.message)
           ? e.message
@@ -882,13 +930,15 @@ function schedule(symbol: string) {
         reason,
       });
     })
-    .finally(() => {
+    .finally(async () => {
       running.delete(symbol);
-      if (!stopping) for (const uid of participants(symbol)) push(uid, symbol);
-    });
+      if (!stopping)
+        for (const uid of await participants(symbol)) await push(uid, symbol);
+    })
+    .catch((e) => logFailure("Market snapshot", e));
 }
-function participants(symbol: string) {
-  const ids = new Set(store.subscribers(symbol));
+async function participants(symbol: string) {
+  const ids = new Set(await store.subscribers(symbol));
   for (const socket of io.sockets.sockets.values())
     if (socket.data.symbol === symbol) ids.add(socket.data.uid);
   return [...ids];
@@ -900,29 +950,32 @@ async function update(symbol: string) {
   const price = batch.price;
   if (!batch.bars || !price) {
     if (price && clock() - now < 45)
-      for (const uid of participants(symbol)) {
-        const work = store.read(uid, symbol);
-        if (!work) continue;
-        const items = crossings(
-          work,
-          price,
-          now,
-          i18n("en").t("alert.paused"),
-          i18n("fa").t("alert.paused"),
-        );
-        store.save(
-          uid,
-          symbol,
-          {
-            ...work,
-            resetRisk: false,
+      for (const uid of await participants(symbol)) {
+        const notices = await db.transaction(async () => {
+          await store.lock(uid, symbol);
+          const work = await store.read(uid, symbol);
+          if (!work) return [];
+          const items = crossings(
+            work,
             price,
-            history: [...items, ...work.history].slice(0, 100),
-          },
-          false,
-          items.length > 0,
-        );
-        items.forEach((item) => dispatch(uid, symbol, item));
+            now,
+            i18n("en").t("alert.paused"),
+            i18n("fa").t("alert.paused"),
+          );
+          await store.save(
+            uid,
+            symbol,
+            {
+              ...work,
+              resetRisk: false,
+              price,
+            },
+            false,
+            items,
+          );
+          return items;
+        });
+        for (const item of notices) await dispatch(uid, symbol, item);
       }
     if (
       batch.problem instanceof Error &&
@@ -932,10 +985,10 @@ async function update(symbol: string) {
     throw batch.problem;
   }
   const { bars, forming } = batch;
-  journal.record(bars, symbol);
+  await journal.record(bars, symbol);
   if (clock() - now >= 45) throw Error("Stale cycle");
-  const ids = participants(symbol);
-  const existing = ids.map((uid) => store.read(uid, symbol));
+  const ids = await participants(symbol);
+  const existing = await Promise.all(ids.map((uid) => store.read(uid, symbol)));
   const strategies = ids.map((uid, i) => ({
     uid,
     states: existing[i]?.states ?? reset(),
@@ -950,7 +1003,7 @@ async function update(symbol: string) {
   if (initial)
     for (const [i, entry] of strategies.entries())
       if (!existing[i]) {
-        const { mode, hours, volume, body } = hub.prefs(entry.uid);
+        const { mode, hours, volume, body } = await hub.prefs(entry.uid);
         entry.settings = {
           ...defaults(
             +(initial.above[0]?.value ?? price * 1.02).toPrecision(9),
@@ -1022,22 +1075,35 @@ async function update(symbol: string) {
   });
   for (const [i, analysis] of results.entries()) {
     const { uid } = analysis;
-    // A settings POST may have completed while the worker was running.
-    if (JSON.stringify(store.read(uid, symbol)) !== JSON.stringify(existing[i]))
-      continue;
-    const work = existing[i] ?? {
-      settings: strategies[i].settings,
-      states: reset(),
-      history: [],
-      asOf: 0,
-      lastReport: now,
-    };
-    evaluateUser(uid, symbol, work, now, price, metrics, areas, analysis);
+    const outgoing = await db.transaction(async () => {
+      await store.lock(uid, symbol);
+      // A settings POST may have completed while the worker was running.
+      if (!isDeepStrictEqual(await store.read(uid, symbol), existing[i]))
+        return [];
+      const work = existing[i] ?? {
+        settings: strategies[i].settings,
+        states: reset(),
+        history: [],
+        asOf: 0,
+        lastReport: now,
+      };
+      return evaluateUser(
+        uid,
+        symbol,
+        work,
+        now,
+        price,
+        metrics,
+        areas,
+        analysis,
+      );
+    });
+    for (const item of outgoing) await dispatch(uid, symbol, item);
   }
 }
-function tick() {
-  reports();
-  const symbols = needed();
+async function tick() {
+  await reports();
+  const symbols = await needed();
   data.watch(symbols);
   for (const key of markets.keys())
     if (!symbols.includes(key)) markets.delete(key);
@@ -1046,19 +1112,21 @@ function tick() {
 const firstCatalog = discover();
 await app.listen(Number(PORT), HOST);
 void bot.poll();
-for (const uid of store.ids(initialPair))
-  if (
-    store
-      .monitored()
-      .some(
-        (symbol) =>
-          (symbol === initialPair || store.read(uid, symbol)?.custom) &&
-          store.read(uid, symbol)?.settings.startup,
-      )
-  )
-    !quiet(hub.prefs(uid), clock()) &&
-      send(uid, i18n(users.profile(uid).language).t("bot.start"));
-tick();
+const monitored = await store.monitored();
+for (const uid of await store.ids(initialPair)) {
+  if (quiet(await hub.prefs(uid), clock())) continue;
+  for (const symbol of monitored) {
+    const work = await store.read(uid, symbol, false);
+    if ((symbol === initialPair || work?.custom) && work?.settings.startup) {
+      await send(uid, i18n((await users.profile(uid)).language).t("bot.start"));
+      break;
+    }
+  }
+}
+function refresh() {
+  void tick().catch((e) => logFailure("Market tick", e));
+}
+refresh();
 async function scanMarket() {
   void discover();
   if (depthBusy || stopping) return;
@@ -1087,7 +1155,7 @@ async function scanMarket() {
   }
 }
 const catalogTimer = setInterval(scanMarket, 10000),
-  timer = setInterval(tick, 10000);
+  timer = setInterval(refresh, 10000);
 async function shutdown() {
   if (stopping) return;
   stopping = true;
@@ -1098,7 +1166,7 @@ async function shutdown() {
   io.engine.close();
   await cpu.stop();
   await app.close();
-  db.close();
+  await db.close();
   process.exit(0);
 }
 process.on("SIGTERM", shutdown);

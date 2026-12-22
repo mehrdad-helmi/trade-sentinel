@@ -11,7 +11,10 @@ services:
       TRUST_PROXY: "true"
       UV_THREADPOOL_SIZE: "2"
     volumes:
-      - monitor:/app/data
+      - monitor:/app/data:ro
+    networks: [default, database]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges=true]
@@ -29,3 +32,8 @@ services:
 volumes:
   monitor:
     name: trade-sentinel_monitor
+
+networks:
+  database:
+    external: true
+    name: chita-production-db
