@@ -472,6 +472,38 @@ form [role="alert"] {
   }
 }
 
+.operations {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.operations + .facts {
+  margin-top: 14px;
+}
+.operations button {
+  padding: 9px 16px;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.operations .danger {
+  color: var(--warn);
+  background: var(--warm);
+  border-color: var(--warn-border);
+}
+.confirm-action {
+  display: grid;
+  gap: 10px;
+  padding: 15px;
+  background: var(--bg);
+  border-radius: 10px;
+}
+.confirm-action input {
+  max-width: 200px;
+}
+.confirm-action [role="alert"] {
+  color: var(--warn);
+}
 .machines {
   display: grid;
   gap: 12px;

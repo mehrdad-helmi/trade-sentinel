@@ -46,6 +46,29 @@ def counters(pid, identity):
                 rx=rx, tx=tx, reads=reads, writes=writes)
 
 
+def system_metrics(previous):
+    # Count user through steal. Guest ticks are already included in user/nice.
+    ticks = list(map(int, Path("/proc/stat").read_text().splitlines()[0].split()[1:9]))
+    total, idle = sum(ticks), ticks[3] + ticks[4]
+    old_total, old_idle = previous.get("host", (total, idle))
+    previous["host"] = (total, idle)
+    cpu = None
+    if total > old_total:
+        cpu = 100 * max(0, min(1, 1 - (idle - old_idle) / (total - old_total)))
+    mem = {}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        key, value, *_ = line.split()
+        mem[key[:-1]] = int(value) * 1024
+    disk = os.statvfs("/")
+    return dict(cores=os.cpu_count(), cpuPct=cpu, load=os.getloadavg()[0],
+                uptime=float(Path("/proc/uptime").read_text().split()[0]),
+                memory=mem["MemTotal"], available=mem["MemAvailable"],
+                memoryPct=100 * (1 - mem["MemAvailable"] / mem["MemTotal"]),
+                swap=mem["SwapTotal"], swapUsed=mem["SwapTotal"] - mem["SwapFree"],
+                disk=disk.f_blocks * disk.f_frsize, free=disk.f_bavail * disk.f_frsize,
+                diskPct=100 * (1 - disk.f_bfree / disk.f_blocks))
+
+
 def sample(previous):
     # The Docker client never returns environment variables, labels or volumes.
     result = subprocess.run(["docker", "inspect", "--type=container", "--format", FORMAT,
@@ -72,7 +95,7 @@ def sample(previous):
                 row["cpuPct"] = (cpu - last["cpu"]) / ((now - then) * 10000 * data["cores"])
         except (OSError, ValueError, KeyError):
             row["state"] = "unknown"
-    return {"at": time.time_ns() // 1000000, "rows": rows}
+    return {"at": time.time_ns() // 1000000, "rows": rows, "system": system_metrics(previous)}
 
 
 def main():

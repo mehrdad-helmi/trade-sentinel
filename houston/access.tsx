@@ -4,7 +4,7 @@ export async function request<T>(path: string, body?: object): Promise<T> {
   const response = await fetch("/api/" + path, {
     method: body ? "POST" : "GET",
     cache: "no-store",
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(path === "control" ? 58000 : 12000),
     ...(body
       ? {
           headers: { "content-type": "application/json", "x-houston": "1" },
@@ -15,6 +15,18 @@ export async function request<T>(path: string, body?: object): Promise<T> {
   if (!response.ok) {
     if (response.status === 401 && !body)
       window.dispatchEvent(new Event("signed-out"));
+    if (path === "control") {
+      if (response.status === 401)
+        window.dispatchEvent(new Event("signed-out"));
+      if (response.status === 403)
+        throw Error("Enter a fresh authenticator code. Each code works once.");
+      if (response.status === 409)
+        throw Error("Container changed or busy. Refresh and check its status.");
+      if (response.status !== 429)
+        throw Error(
+          "Could not confirm the action. Check container status before retrying.",
+        );
+    }
     throw Error(
       response.status === 429
         ? "Too many attempts. Wait a minute before trying again."

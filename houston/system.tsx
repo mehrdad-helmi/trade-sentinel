@@ -1,3 +1,4 @@
+import { Controls } from "./controls";
 import type { ReactNode } from "react";
 import { Database, Server, Activity, FlaskConical } from "lucide-react";
 import type {
@@ -7,7 +8,17 @@ import type {
   DatabaseStats,
   Snapshot,
 } from "../src/houston/contract";
-import { num, span, age, stamp, Panel, Table, Badge, Trends } from "./display";
+import {
+  num,
+  span,
+  age,
+  stamp,
+  Tiles,
+  Panel,
+  Table,
+  Badge,
+  Trends,
+} from "./display";
 
 const names = {
   production: "Production",
@@ -29,6 +40,21 @@ const owners = {
 } as const;
 const fresh = (time: number | undefined, now: number) =>
   time !== undefined && now - time <= 45000;
+function capacity(value: number | null | undefined) {
+  return (
+    <Badge
+      text={
+        value == null
+          ? "Unknown"
+          : value >= 85
+            ? "Critical"
+            : value >= 70
+              ? "Warning"
+              : "Healthy"
+      }
+    />
+  );
+}
 function bytes(n?: number | null) {
   if (n == null) return "Unknown";
   const i = Math.min(4, Math.floor(Math.log2(Math.max(1, n)) / 10));
@@ -99,31 +125,37 @@ export function System({
   const pg = services.postgres?.metrics,
     host = pg?.snapshot;
   const db = pg?.databases.find((d) => initial === "db-" + d.name);
+  const overall = !db && !order.some((key) => key === initial);
+  const vps = services.host?.metrics;
   const selected = db
     ? "postgres"
     : (order.find((key) => key === initial) ?? "production");
   const current = all[selected],
     m = current?.metrics,
     c = host?.rows[selected];
-  const isLive = fresh(current?.at, now);
+  const stopped = c?.state === "exited";
+  const isLive = !stopped && fresh(current?.at, now);
   const cards = order.map((key) => {
     const r = host?.rows[key],
       app = all[key];
+    const offline = r && ["exited", "missing", "dead"].includes(r.state);
     const label =
       !fresh(host?.at, now) || !r
         ? "Unknown"
-        : r.state !== "healthy"
-          ? r.state[0].toUpperCase() + r.state.slice(1)
-          : fresh(app?.at, now)
-            ? "Healthy"
-            : "Stale";
+        : r.state === "exited"
+          ? "Stopped"
+          : r.state !== "healthy"
+            ? r.state[0].toUpperCase() + r.state.slice(1)
+            : fresh(app?.at, now)
+              ? "Healthy"
+              : "Stale";
     const Icon = icons[key];
     const uptime =
       r?.started &&
       Date.parse(r.started) > 0 &&
       !["exited", "missing", "dead"].includes(r.state)
         ? span(host!.at - Date.parse(r.started))
-        : app && "uptime" in app.metrics
+        : !offline && app && "uptime" in app.metrics
           ? span(app.metrics.uptime * 1000)
           : "—";
     return (
@@ -131,7 +163,7 @@ export function System({
         className="machine"
         href={"#System/" + key}
         key={key}
-        aria-current={key === selected && !db ? "page" : undefined}
+        aria-current={!overall && key === selected && !db ? "page" : undefined}
       >
         <span className="row">
           <span className="machine-name">
@@ -140,13 +172,18 @@ export function System({
           </span>
           <Badge text={label} />
         </span>
-        <Meter label="CPU" value={r?.cpuPct ?? app?.metrics.cpuPct} />
+        <Meter
+          label="CPU"
+          value={offline ? null : (r?.cpuPct ?? app?.metrics.cpuPct)}
+        />
         <Meter
           label="Memory"
           value={
             r?.memory != null && r.cap
               ? (100 * r.memory) / r.cap
-              : app?.metrics.memoryPct
+              : offline
+                ? null
+                : app?.metrics.memoryPct
           }
         />
         <small>Uptime · {uptime}</small>
@@ -156,6 +193,8 @@ export function System({
   const facts: Pair[] = [];
   if (m && "uptime" in m) {
     facts.push(
+      ["Process uptime", span(m.uptime * 1000)],
+      ["Memory limit", num(m.memoryLimit, " MiB")],
       ["Process CPU", num(m.cpu, "%")],
       ["Process memory", num(m.ram, " MiB")],
       ["Database size", num(m.db, " MiB")],
@@ -205,6 +244,52 @@ export function System({
   }
   return (
     <>
+      {overall ? (
+        <>
+          <div className="row">
+            <h2>Overall system · VPS</h2>
+            <small>{age(services.host?.at ?? null, now)}</small>
+          </div>
+          {!fresh(services.host?.at, now) && (
+            <p role="status">
+              Live VPS metrics unavailable. Any values shown are the last
+              readings.
+            </p>
+          )}
+          {vps && (
+            <Tiles
+              values={[
+                [
+                  "CPU",
+                  num(vps.cpuPct, "%"),
+                  num(vps.cores, " vCPU") + " · Load " + num(vps.load),
+                ],
+                [
+                  "Memory",
+                  num(vps.memoryPct, "%"),
+                  bytes(vps.available) + " available of " + bytes(vps.memory),
+                ],
+                [
+                  "Root disk",
+                  num(vps.diskPct, "%"),
+                  bytes(vps.free) + " free of " + bytes(vps.disk),
+                ],
+                [
+                  "Uptime",
+                  span(vps.uptime * 1000),
+                  vps.swap
+                    ? "Swap " + bytes(vps.swapUsed) + " / " + bytes(vps.swap)
+                    : "No swap configured",
+                ],
+              ]}
+            />
+          )}
+        </>
+      ) : (
+        <a href="#System" style={{ justifySelf: "start" }}>
+          ← Overall system
+        </a>
+      )}
       <div className="row">
         <h2>Containers</h2>
         <small>Docker readings · {age(host?.at ?? null, now)}</small>
@@ -216,7 +301,7 @@ export function System({
           available.
         </p>
       )}
-      {!db && (
+      {!overall && !db && (
         <>
           <Panel
             title={names[selected] + " · container"}
@@ -228,16 +313,57 @@ export function System({
               </small>
             }
           >
-            {c ? (
+            {(selected === "staging" || selected === "production") &&
+              (c?.started &&
+              fresh(host?.at, now) &&
+              ["healthy", "unhealthy", "starting", "exited"].includes(
+                c.state,
+              ) ? (
+                <Controls
+                  key={selected + c.started + stopped}
+                  service={selected}
+                  started={c.started}
+                  stopped={stopped}
+                />
+              ) : (
+                <p className="muted">
+                  Waiting for current container status before enabling controls.
+                </p>
+              ))}
+            {stopped ? (
+              <p className="muted">
+                Stopped. This application is using no CPU or memory.
+              </p>
+            ) : c ? (
               <Facts items={containerFacts(c)} />
             ) : (
               <p className="muted">No container sample yet.</p>
             )}
-            <p className="muted">
-              CPU and memory use a percentage of available capacity. Network and
-              disk counters are cumulative for this container.
-            </p>
+            {!stopped && (
+              <p className="muted">
+                CPU and memory use a percentage of available capacity. Network
+                and disk counters are cumulative for this container.
+              </p>
+            )}
           </Panel>
+          {m && "uptime" in m && !stopped && (
+            <Tiles
+              values={[
+                ["CPU capacity", num(m.cpuPct, "%"), capacity(m.cpuPct)],
+                [
+                  "Memory capacity",
+                  num(m.memoryPct, "%"),
+                  capacity(m.memoryPct),
+                ],
+                [
+                  "Database size",
+                  num(m.db, " MiB"),
+                  "Checked " + age(m.dbAt, now),
+                ],
+                ["Process uptime", span(m.uptime * 1000)],
+              ]}
+            />
+          )}
           <Panel
             title={
               names[selected] +
@@ -247,9 +373,11 @@ export function System({
           >
             {!isLive && (
               <p role="status">
-                {current
-                  ? "Updates interrupted. Showing the last sample."
-                  : "Waiting for the first sample."}
+                {stopped
+                  ? "Application stopped. Showing the last sample."
+                  : current
+                    ? "Updates interrupted. Showing the last sample."
+                    : "Waiting for the first sample."}
               </p>
             )}
             <Facts items={facts} />
@@ -328,7 +456,11 @@ export function System({
           />
         </Panel>
       )}
-      <Trends at={now} service={selected} database={db?.name} />
+      <Trends
+        at={now}
+        service={overall ? "host" : selected}
+        database={db?.name}
+      />
     </>
   );
 }

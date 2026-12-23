@@ -16,7 +16,7 @@ Manual keeps fixed levels. Hybrid adjusts bands and volume to volatility. Adapti
 
 ## Operations
 
-[Houston](HOUSTON.md) is the standalone English diagnostics console. It uses its own administrator, Docker container and PostgreSQL database.
+[Houston](HOUSTON.md) is the standalone English operations dashboard for VPS metrics, diagnostics and production and staging controls. It uses its own administrator, Docker container and PostgreSQL database.
 
 ## Persian webfont
 

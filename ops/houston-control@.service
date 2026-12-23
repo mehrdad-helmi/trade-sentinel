@@ -1,0 +1,16 @@
+[Unit]
+Description=Handle a single Houston application command
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B /opt/houston/houston-control.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=65s
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_UNIX
+UMask=0077

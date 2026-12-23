@@ -10,6 +10,7 @@ services:
     networks: [default, database, reporting]
     volumes:
       - ./metrics:/run/houston:ro
+      - ./control:/run/houston-control:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges=true]

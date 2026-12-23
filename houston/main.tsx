@@ -52,11 +52,13 @@ function Houston() {
       }
     };
     void update();
+    window.addEventListener("houston-refresh", update);
     const id = setInterval(update, 10000);
     document.addEventListener("visibilitychange", update);
     return () => {
       active = false;
       clearInterval(id);
+      window.removeEventListener("houston-refresh", update);
       document.removeEventListener("visibilitychange", update);
     };
   }, [account, version]);

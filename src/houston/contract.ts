@@ -87,7 +87,22 @@ const container = z.strictObject({
   writes: counter.optional(),
   tasks: counter.optional(),
 });
+const hostMetrics = z.strictObject({
+  cores: counter,
+  cpuPct: counter.nullable(),
+  memoryPct: counter,
+  memory: counter,
+  available: counter,
+  disk: counter,
+  diskPct: counter,
+  free: counter,
+  load: counter,
+  uptime: counter,
+  swap: counter,
+  swapUsed: counter,
+});
 export const snapshot = z.strictObject({
+  system: hostMetrics.optional(),
   at: timestamp,
   rows: z.strictObject({
     production: container,
@@ -119,6 +134,7 @@ export type PostgresMetrics = {
   snapshot: Snapshot | null;
 };
 export type ServiceSamples = {
+  host?: { at: number; metrics: z.infer<typeof hostMetrics> };
   postgres?: { at: number; metrics: PostgresMetrics };
   staging?: StagingSample;
   houston?: { at: number; metrics: HoustonMetrics };

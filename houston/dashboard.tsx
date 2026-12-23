@@ -248,7 +248,9 @@ export function Dashboard({
               <div className="banner warning">
                 <TriangleAlert />
                 Readings need attention. No sustained incident yet.
-                <a href={s.metrics.stale ? "#Markets" : "#System"}>Review →</a>
+                <a href={s.metrics.stale ? "#Markets" : "#System/production"}>
+                  Review →
+                </a>
               </div>
             ) : (
               <div className="banner clear">

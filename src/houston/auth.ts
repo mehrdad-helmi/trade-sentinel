@@ -93,7 +93,27 @@ export function adminAccess(db: Database, key: string) {
       ? user
       : null;
   }
+  async function consumeCode(
+    user: { username: string; seed: string },
+    code: string,
+  ) {
+    const n = step(user.username, open(user.seed), code, Date.now());
+    if (n === null) return false;
+    return !!(
+      await db.query(
+        "UPDATE administrator SET last_step=$1 WHERE last_step<$1 AND seed=$2",
+        n,
+        user.seed,
+      )
+    ).rowCount;
+  }
   return {
+    async confirmAction(code: string) {
+      const user = await db.one<{ username: string; seed: string }>(
+        "SELECT username,seed FROM administrator",
+      );
+      return !!user && consumeCode(user, code);
+    },
     async provision(
       username: string,
       password: string,
@@ -133,19 +153,8 @@ export function adminAccess(db: Database, key: string) {
     async login(username: string, password: string, code: string) {
       const user = await credentials(username, password);
       if (!user) return;
-      const n = step(username, open(user.seed), code, Date.now());
-      if (n === null) return;
       return db.transaction(async () => {
-        if (
-          !(
-            await db.query(
-              "UPDATE administrator SET last_step=$1 WHERE last_step<$1 AND seed=$2",
-              n,
-              user.seed,
-            )
-          ).rowCount
-        )
-          return;
+        if (!(await consumeCode(user, code))) return;
         const value = token();
         await db.query("DELETE FROM sessions WHERE expires<=now()");
         await db.query(

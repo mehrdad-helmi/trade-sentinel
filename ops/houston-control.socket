@@ -1,0 +1,13 @@
+[Unit]
+Description=Private Houston application controls
+
+[Socket]
+ListenStream=/opt/houston/control/command.sock
+SocketUser=1000
+SocketMode=0600
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

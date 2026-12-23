@@ -8,7 +8,7 @@ const env = process.env;
 if (Boolean(env.HOUSTON_TELEGRAM_CHAT) !== Boolean(env.HOUSTON_TELEGRAM_TOKEN))
   throw Error("Configure both Houston Telegram settings");
 const db = new Database(env.HOUSTON_DATABASE_URL, "public", 3);
-await db.initialize(["houston/001.sql", "houston/002.sql"]);
+await db.initialize(["houston/001.sql", "houston/002.sql", "houston/003.sql"]);
 const { app, receiver } = await applications(db, {
   origin: env.HOUSTON_ORIGIN ?? "http://127.0.0.1:3280",
   source: env.HOUSTON_SOURCE || "local",

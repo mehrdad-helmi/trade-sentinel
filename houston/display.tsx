@@ -105,7 +105,7 @@ export function Badge({ text }: { text: string }) {
     "Missing",
     "Unhealthy",
     "Stale",
-    "Exited",
+    "Stopped",
     "Dead",
     "Restarting",
     "Open",
@@ -214,6 +214,8 @@ function Chart({
 }
 const measures = {
   cpu: ["CPU", "%"],
+  disk: ["Root disk", "%"],
+  load: ["1-minute load", ""],
   ram: ["Memory", "%"],
   analysis: ["Analysis duration", " ms"],
   stale: ["Peak stale markets", ""],
@@ -239,7 +241,7 @@ export function Trends({
 }: {
   at: number;
   users?: boolean;
-  service?: Service;
+  service?: Service | "host";
   database?: DatabaseStats["name"];
 }) {
   const [days, range] = useState(users ? 365 : 1);
@@ -255,13 +257,15 @@ export function Trends({
     ? ["daily", "weekly", "monthly", "registrations"]
     : database
       ? ["connections", "size", "hits", "commits"]
-      : service === "houston"
-        ? ["cpu", "ram", "latency", "pending"]
-        : service === "postgres"
-          ? ["cpu", "ram", "connections", "latency"]
-          : days === 365 && service === "production"
-            ? ["cpu", "ram", "stale", "failures"]
-            : ["cpu", "ram", "analysis", "stale"];
+      : service === "host"
+        ? ["cpu", "ram", "disk", "load"]
+        : service === "houston"
+          ? ["cpu", "ram", "latency", "pending"]
+          : service === "postgres"
+            ? ["cpu", "ram", "connections", "latency"]
+            : days === 365 && service === "production"
+              ? ["cpu", "ram", "stale", "failures"]
+              : ["cpu", "ram", "analysis", "stale"];
   const points = days === 365 ? [...(rows ?? [])].reverse() : (rows ?? []);
   return (
     <>
@@ -270,9 +274,11 @@ export function Trends({
           {users
             ? "Activity trends"
             : (database ??
-                (service === "postgres"
-                  ? "PostgreSQL"
-                  : service[0].toUpperCase() + service.slice(1))) + " trends"}
+                (service === "host"
+                  ? "VPS"
+                  : service === "postgres"
+                    ? "PostgreSQL"
+                    : service[0].toUpperCase() + service.slice(1))) + " trends"}
         </h2>
         {!users && (
           <div className="choices">

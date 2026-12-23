@@ -13,7 +13,11 @@ if (
   );
 const db = new Database(process.env.HOUSTON_DATABASE_URL);
 try {
-  await db.initialize(["houston/001.sql", "houston/002.sql"]);
+  await db.initialize([
+    "houston/001.sql",
+    "houston/002.sql",
+    "houston/003.sql",
+  ]);
   const admin = adminAccess(db, process.env.HOUSTON_KEY ?? "");
   const pass = await password({
     message: "Houston password (14–256 characters)",

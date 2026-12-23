@@ -1,6 +1,6 @@
 # Houston operations
 
-Houston is the English-only diagnostics application at [houston.chita.pro](https://houston.chita.pro). Its account has read-only access to operational information. It cannot change Chita accounts, strategies, monitoring, orders or market data. It has no registration page.
+Houston is the English-only operations dashboard at [houston.chita.pro](https://houston.chita.pro). Its single administrator can inspect diagnostics and manage the production and staging applications. There is no registration page.
 
 ## Running the two services
 
@@ -67,11 +67,23 @@ Chita queues transitions, delivery outcomes, account changes and activity in Pos
 
 ## System and database views
 
-One Houston dashboard monitors production, staging, Houston itself and PostgreSQL. In **System**, select a container for its resource counters and application trends. Select a database name for its own size, connections, transactions, cache activity, deadlocks and temporary writes. PostgreSQL CPU and memory are shared. A missing Docker reading appears as unknown. The other dashboard pages and all incident notifications remain scoped to production.
+One Houston dashboard monitors production, staging, Houston itself and PostgreSQL. **System** opens with whole-VPS CPU, memory, root disk, swap, load and uptime. CPU is averaged across all cores and memory usage excludes available memory. Select a container for its resource counters and application trends. Select a database name for its own size, connections, transactions, cache activity, deadlocks and temporary writes. PostgreSQL CPU and memory are shared. A missing Docker reading appears as unknown. The other dashboard pages and all incident notifications remain scoped to production.
 
-The host service reads status for four named containers through a fixed Docker inspect template. It reads cgroup v2 and Linux network counters, then atomically replaces `/opt/houston/metrics/latest.json` every ten seconds. Only this directory is mounted read-only in Houston. No Docker socket, Docker credentials, environment variables, customer records or command lines are exported. The monitored names and host paths are defined in `ops/houston-stats.py`. The host requires Python 3, systemd and Docker with the systemd cgroup driver.
+The host service reads status for four named containers through a fixed Docker inspect template. It reads cgroup v2 and Linux network counters, then atomically replaces `/opt/houston/metrics/latest.json` every ten seconds. Houston reads this directory through a read-only mount. No Docker socket, Docker credentials, environment variables, customer records or command lines are exported. The monitored names and host paths are defined in `ops/houston-stats.py`. The host requires Python 3, systemd and Docker with the systemd cgroup driver.
 
 Houston reads aggregate PostgreSQL counters from `pg_stat_database` through its own database connection. Database sizes come from each application. Staging sends only timestamped aggregate metrics every ten seconds over a dedicated internal network. Its token cannot submit production samples, user events or alerts. There is no separate staging dashboard. Metrics have 30 days of detail and 12 months of daily summaries.
+
+## Application controls
+
+In **System**, select **Staging** or **Production**. Confirm the action for the selected app. Stopping or restarting production requires a fresh six-digit authenticator code, including immediately after login.
+
+- **Stop** shuts down the app, releases its CPU and memory and preserves its database. The stopped app stays down across Docker restarts. Deploying a release can start it again.
+- **Resume** starts the stopped container with its current configuration.
+- **Restart** stops and starts the running app. Production downtime interrupts users, market monitoring and alert delivery. Grafana can report an outage.
+
+The controls leave Houston and PostgreSQL running. Allow up to two sample intervals to see a change. The host checks the container start time and takes the same lock as deployment before invoking Docker on the exact container ID. Stale or conflicting requests require a refresh. Check the system journal for `houston-control@*.service` for results.
+
+Install `ops/houston-control.py` in /opt/houston and the matching `houston-control.socket` and `houston-control@.service` in /etc/systemd/system as root. Create the private mount with `install -d -m755 /opt/houston/control` under the root-only parent. Run `systemctl daemon-reload` and `systemctl enable --now houston-control.socket` before deploying Houston. The socket is restricted to Houston's UID 1000. It has no TCP listener and accepts only the two application names and three lifecycle operations. Stop the socket to disable controls independently.
 
 ## Staging and production
 

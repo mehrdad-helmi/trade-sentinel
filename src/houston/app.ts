@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import type { Database } from "../database.ts";
 import { adminAccess, sameSecret } from "./auth.ts";
+import { command, control } from "./control.ts";
 import { serviceHistory, recordService } from "./services.ts";
 import { stagingSample, packet } from "./contract.ts";
 import { ingest, overview, details } from "./store.ts";
@@ -23,7 +24,7 @@ const credentials = z.strictObject({
 const params = z.object({
   database: z.enum(["chita", "chita_staging", "houston"]).optional(),
   service: z
-    .enum(["production", "staging", "houston", "postgres"])
+    .enum(["production", "staging", "houston", "postgres", "host"])
     .default("production"),
   page: z.enum(["users", "telegram", "incidents", "market", "daily", "system"]),
   q: z.string().max(128).default(""),
@@ -42,6 +43,7 @@ export async function applications(
     source?: string;
     stagingToken?: string;
     staticFiles?: boolean;
+    dispatch?: typeof control;
   },
 ) {
   const { origin, key, token } = options;
@@ -186,6 +188,31 @@ export async function applications(
   api.post("/api/logout", async (req, res) => {
     await auth.logout(session(req.headers.cookie));
     return res.header("Set-Cookie", cookie("")).code(204).send();
+  });
+  const action = command.extend({
+    code: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
+  });
+  let limit = { until: 0, count: 0 };
+  api.post("/api/control", async (req, res) => {
+    const input = action.safeParse(req.body);
+    if (!input.success) return res.code(400).send();
+    const { code, ...target } = input.data;
+    const now = Date.now();
+    if (now >= limit.until) limit = { until: now + 60000, count: 0 };
+    if (++limit.count > 8) return res.code(429).send();
+    if (
+      target.service === "production" &&
+      target.action !== "resume" &&
+      (!code || !(await auth.confirmAction(code)))
+    )
+      return res.code(403).send();
+    const status = await (options.dispatch ?? control)(target);
+    if (status !== "completed")
+      return res.code(status === "conflict" ? 409 : 503).send();
+    return res.code(204).send();
   });
   api.get("/api/overview", async () => overview(db));
   api.get("/api/details", async (req, res) => {

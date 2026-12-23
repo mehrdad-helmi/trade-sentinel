@@ -66,7 +66,8 @@ const data = (at = Date.now()): Reading => ({
     acknowledged: null,
   },
 });
-const houston = () => testDatabase(["houston/001.sql", "houston/002.sql"]);
+const houston = () =>
+  testDatabase(["houston/001.sql", "houston/002.sql", "houston/003.sql"]);
 let sequence = 0;
 function event(data: EventData, at = Date.now()) {
   return { id: randomUUID(), seq: String(++sequence), data, at };
@@ -225,8 +226,12 @@ it("isolates private ingestion and enforces a single administrator, TOTP and sin
     auth.provision(username, password, otp.secret.base32, otp.generate()),
   ).rejects.toThrow();
   const stage = token();
+  const dispatch = vi
+    .fn<typeof import("../src/houston/control.ts").control>()
+    .mockResolvedValue("completed");
   const { app, receiver } = await applications(db, {
     stagingToken: stage,
+    dispatch,
     origin,
     key,
     token: secret,
@@ -340,6 +345,55 @@ it("isolates private ingestion and enforces a single administrator, TOTP and sin
       ).statusCode,
     ).toBe(400);
   }
+  const change = {
+    method: "POST" as const,
+    url: "/api/control",
+    headers: { ...headers, cookie },
+    payload: {
+      service: "staging",
+      action: "stop",
+      started: new Date().toISOString(),
+    },
+  };
+  expect((await api.inject({ ...change, headers })).statusCode).toBe(401);
+  expect(
+    (
+      await api.inject({
+        ...change,
+        headers: { ...headers, cookie, origin: "https://other.example" },
+      })
+    ).statusCode,
+  ).toBe(403);
+  const submit = async (fields: object) =>
+    (await api.inject({ ...change, payload: { ...change.payload, ...fields } }))
+      .statusCode;
+  for (const invalid of [
+    { service: "houston" },
+    { service: "postgres" },
+    { action: "delete" },
+    { args: ["anything"] },
+    { started: "yesterday" },
+  ])
+    expect(await submit(invalid)).toBe(400);
+  expect(await submit({ service: "production" })).toBe(403);
+  expect(
+    await submit({ service: "production", code: login.payload.code }),
+  ).toBe(403);
+  expect(dispatch).not.toHaveBeenCalled();
+  const code = otp.generate({ timestamp: Date.now() + 30000 });
+  expect(await submit({ service: "production", code })).toBe(204);
+  expect(dispatch).toHaveBeenCalledWith({
+    ...change.payload,
+    service: "production",
+  });
+  expect(await submit({ service: "production", action: "restart", code })).toBe(
+    403,
+  );
+  for (const action of ["stop", "resume", "restart"])
+    expect(await submit({ action })).toBe(204);
+  dispatch.mockResolvedValueOnce("conflict");
+  expect(await submit({ action: "resume", service: "production" })).toBe(409);
+  expect(await submit({})).toBe(429);
   const started = await Promise.all([
     auth.begin(username, password, codes[0]),
     auth.begin(username, password, codes[0]),
@@ -445,7 +499,7 @@ it("does not send during replay and retries Telegram failures without duplicate 
 it("rejects an accidental cross-service migration", async () => {
   const db = await testDatabase();
   await expect(
-    db.initialize(["houston/001.sql", "houston/002.sql"]),
+    db.initialize(["houston/001.sql", "houston/002.sql", "houston/003.sql"]),
   ).rejects.toThrow("Wrong database");
   const other = await houston();
   await expect(other.initialize()).rejects.toThrow("Wrong database");
@@ -495,6 +549,20 @@ it("keeps stage, production, Houston, server and individual database histories i
   const row = { state: "healthy", cpuPct: 13, memory: 100, cap: 400 };
   const host = snapshot.parse({
     at: Date.now(),
+    system: {
+      cores: 2,
+      cpuPct: 9,
+      memoryPct: 50,
+      memory: 1000,
+      available: 500,
+      disk: 2000,
+      diskPct: 40,
+      free: 1200,
+      load: 0.3,
+      uptime: 123,
+      swap: 0,
+      swapUsed: 0,
+    },
     rows: { staging: row, production: row, houston: row, postgres: row },
   });
   await ingest(db, {
@@ -507,6 +575,7 @@ it("keeps stage, production, Houston, server and individual database histories i
   await recordService(db, "staging", { at: stage.at, metrics: stage.metrics });
   await monitorHouston(db, async () => host)();
   const result = await overview(db);
+  expect(result.services.host?.metrics).toEqual(host.system);
   expect(result.services.postgres?.metrics).toMatchObject({
     cpuPct: 13,
     memoryPct: 25,
@@ -520,7 +589,19 @@ it("keeps stage, production, Houston, server and individual database histories i
   );
   await maintain(db);
   await maintain(db);
+  expect((await serviceHistory(db, "host", 365))[0].totals).toMatchObject({
+    cpu: 9,
+    ram: 50,
+    disk: 40,
+    load: 0.3,
+  });
   for (const n of [1, 7, 30]) {
+    expect((await serviceHistory(db, "host", n))[0]).toMatchObject({
+      cpu: 9,
+      ram: 50,
+      disk: 40,
+      load: 0.3,
+    });
     expect((await serviceHistory(db, "staging", n))[0].cpu).toBe(22);
     expect((await serviceHistory(db, "postgres", n))[0].cpu).toBe(13);
     expect(

@@ -18,6 +18,7 @@ export type Auxiliary = keyof ServiceSamples;
 export async function recordService(
   db: Database,
   ...[service, sample]:
+    | ["host", NonNullable<ServiceSamples["host"]>]
     | ["staging", StagingSample]
     | ["houston", NonNullable<ServiceSamples["houston"]>]
     | ["postgres", NonNullable<ServiceSamples["postgres"]>]
@@ -34,7 +35,7 @@ export async function recordService(
 export async function serviceSamples(db: Database): Promise<ServiceSamples> {
   const rows = await db.all(`
    SELECT service, extract(epoch FROM sampled)::float8 * 1000 AS at, metrics
-   FROM (VALUES ('staging'),('houston'),('postgres')) AS requested(service)
+   FROM (VALUES ('host'),('staging'),('houston'),('postgres')) AS requested(service)
    CROSS JOIN LATERAL (SELECT sampled,metrics FROM service_readings r
      WHERE r.service=requested.service ORDER BY sampled DESC LIMIT 1) latest`);
   return Object.fromEntries(
@@ -101,7 +102,7 @@ export function monitorHouston(db: Database, readHost = hostSnapshot) {
           pg?.cap && pg.memory !== undefined
             ? (100 * pg.memory) / pg.cap
             : null,
-        snapshot: host,
+        snapshot: host ? { at: host.at, rows: host.rows } : null,
         latencyMs,
         databases,
         connections: pool!.connections,
@@ -116,6 +117,11 @@ export function monitorHouston(db: Database, readHost = hostSnapshot) {
         dbAt,
       };
       await db.transaction(async () => {
+        if (host?.system)
+          await recordService(db, "host", {
+            at: host.at,
+            metrics: host.system,
+          });
         await recordService(db, "houston", { at, metrics });
         await recordService(db, "postgres", { at, metrics: postgres });
         if (at - historyAt >= 60000) {
@@ -150,13 +156,14 @@ export async function maintainServices(db: Database) {
   await db.query(`
     WITH cutoffs AS MATERIALIZED (
       SELECT service,coalesce(max(day)::timestamp AT TIME ZONE 'Asia/Tehran','-infinity'::timestamptz) AS since
-      FROM (VALUES ('houston'),('staging'),('postgres'),('db-chita'),('db-chita_staging'),('db-houston')) AS keys(service)
+      FROM (VALUES ('host'),('houston'),('staging'),('postgres'),('db-chita'),('db-chita_staging'),('db-houston')) AS keys(service)
       LEFT JOIN service_daily USING(service) GROUP BY service
     )
     INSERT INTO service_daily(service,day,totals)
     SELECT r.service,(sampled AT TIME ZONE 'Asia/Tehran')::date AS d,
     jsonb_build_object('cpu',avg((metrics->>'cpuPct')::float8),
       'ram',avg((metrics->>'memoryPct')::float8),'stale',max((metrics->>'stale')::int),
+      'disk',avg((metrics->>'diskPct')::float8),'load',avg((metrics->>'load')::float8),
       'analysis',avg((metrics->>'analysisMs')::float8),
       'latency',avg((metrics->>'latencyMs')::float8),'pending',max((metrics->>'pending')::int),
       'connections',max((metrics->>'connections')::int),'size',avg((metrics->>'size')::float8),'hits',avg((metrics->>'hits')::float8),
@@ -188,6 +195,7 @@ export async function serviceHistory(
   return db.all(
     `SELECT date_bin($2::interval,sampled,'2000-01-01'::timestamptz) AS bucket,
     avg((metrics->>'cpuPct')::float8) cpu,avg((metrics->>'memoryPct')::float8) ram,
+    avg((metrics->>'diskPct')::float8) disk,avg((metrics->>'load')::float8) load,
     avg((metrics->>'analysisMs')::float8) analysis,max((metrics->>'stale')::int) stale,
     avg((metrics->>'latencyMs')::float8) latency,max((metrics->>'pending')::int) pending,max((metrics->>'connections')::int) connections,
     avg((metrics->>'size')::float8) size,avg((metrics->>'hits')::float8) hits,max((metrics->>'commits')::float8) commits
