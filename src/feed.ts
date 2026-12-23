@@ -29,7 +29,9 @@ export function feed(journal: ReturnType<typeof archive>) {
         : undefined;
     const closed = {} as History,
       forming: Partial<Record<Frame, Bar>> = {};
-    let problem: unknown;
+    let problem: unknown,
+      failedFrame: Frame | "" = "",
+      restAt = 0;
     for (const f of frames) {
       const step = periods[f];
       try {
@@ -59,6 +61,7 @@ export function feed(journal: ReturnType<typeof archive>) {
             symbol,
             count === 360 ? 215 : 1,
           );
+          if (f === "5m") restAt = Date.now();
           prior = count === 360 ? fresh : mergeBars(prior, fresh, step);
         }
         rows[f] = prior;
@@ -70,12 +73,24 @@ export function feed(journal: ReturnType<typeof archive>) {
         if (partial.time + step > now) forming[f] = partial;
       } catch (e) {
         delete rows[f];
+        failedFrame = f;
         problem = e;
       }
     }
     const price = quote?.close ?? rows["5m"]?.at(-1)?.close;
+    const health = {
+      frame: failedFrame,
+      source: quote
+        ? ("Live" as const)
+        : price
+          ? ("REST" as const)
+          : ("Unavailable" as const),
+      priceAt: quote ? fresh!.at : restAt,
+      quoteAt: fresh?.at ?? 0,
+      restAt,
+    };
     if (problem || !price)
-      return { problem: problem ?? Error("No price"), price };
+      return { health, problem: problem ?? Error("No price"), price };
     for (const f of frames) {
       const begin = closed[f].at(-1)!.time + periods[f];
       const part = rows["5m"]!.filter((b) => b.time >= begin);
@@ -89,7 +104,7 @@ export function feed(journal: ReturnType<typeof archive>) {
           volume: part.reduce((v, b) => v + b.volume, 0),
         };
     }
-    return { bars: closed, forming, price };
+    return { health, bars: closed, forming, price };
   }
   return { collect, watch, stop: live.stop };
 }

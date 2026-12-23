@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { onTestFinished } from "vitest";
 import { Database } from "../src/database.ts";
 
-export async function testDatabase() {
+export async function testDatabase(files?: string[]) {
   const url = process.env.TEST_DATABASE_URL;
   if (!url)
     throw Error("Set TEST_DATABASE_URL to a disposable PostgreSQL instance");
@@ -16,6 +16,6 @@ export async function testDatabase() {
       await db.close();
     }
   });
-  await db.initialize();
+  await db.initialize(files);
   return db;
 }

@@ -1,0 +1,35 @@
+name: Houston image
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm install -g pnpm@10.28.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - name: Validate and publish only the Houston target
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for script in ops/houston-*.sh; do bash -n "$script"; done
+          cp .env.houston.example .env.houston
+          export HOUSTON_IMAGE="ghcr.io/mehrdad-helmi/trade-sentinel-houston:$GITHUB_SHA"
+          docker compose -f compose.houston.yaml config -q
+          docker build --target houston --build-arg REVISION="$GITHUB_SHA" -t "$HOUSTON_IMAGE" .
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$HOUSTON_IMAGE"
+          docker buildx imagetools inspect "$HOUSTON_IMAGE" --format '{{.Manifest.Digest}}' >> "$GITHUB_STEP_SUMMARY"

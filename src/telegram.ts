@@ -89,6 +89,14 @@ export function telegramBot(
   }
   return {
     poll,
+    pollingStatus: (): "Disabled" | "Waiting" | "Connected" | "Failed" =>
+      !token
+        ? "Disabled"
+        : polling
+          ? "Connected"
+          : failed
+            ? "Failed"
+            : "Waiting",
     stop() {
       clearTimeout(timer);
       controller.abort();

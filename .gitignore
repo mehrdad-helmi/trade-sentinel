@@ -15,3 +15,8 @@ backups/
 *.key
 release.env*
 *.log
+
+!src/houston/*.sql
+dist-houston/
+!.env.houston.example
+/output/playwright/

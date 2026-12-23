@@ -1,0 +1,28 @@
+name: houston
+services:
+  houston:
+    image: ${HOUSTON_IMAGE:?Set a release digest}
+    env_file: ${HOUSTON_ENV_FILE:-.env.houston}
+    environment:
+      NODE_ENV: production
+    ports:
+      - "127.0.0.1:${HOUSTON_PORT:-3280}:3280"
+    networks: [default, database]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges=true]
+    pids_limit: 96
+    mem_limit: 384m
+    cpus: 0.50
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "src/houston/healthcheck.ts"]
+      interval: 20s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+networks:
+  database:
+    external: true
+    name: ${HOUSTON_NETWORK:-chita-production-db}

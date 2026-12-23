@@ -61,7 +61,6 @@ export type Summary = {
   rows: Row[];
   messages: MessageRow[];
   prefs: Prefs;
-  admin: boolean;
 };
 export function portfolio(rows: Row[]) {
   const totals = new Map<

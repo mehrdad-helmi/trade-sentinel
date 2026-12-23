@@ -1,3 +1,4 @@
+import { publisher, presence } from "./houston/publisher.ts";
 import { experiment } from "./lab.ts";
 import {
   basic,
@@ -207,7 +208,9 @@ const bot = telegramBot(TELEGRAM_TOKEN, users, (uid) => {
   void push(uid).catch((e) => logFailure("Telegram refresh", e));
 });
 const hub = center(db);
-const admin = (uid: number) => String(uid) === process.env.CHITA_ADMIN_ID;
+const diagnostics = publisher(db);
+if (!diagnostics.enabled)
+  await db.query("UPDATE diagnostic_state SET enabled=false WHERE enabled");
 async function rows(uid: number): Promise<Row[]> {
   return Promise.all(
     (await hub.list(uid)).map(async (r) => {
@@ -255,7 +258,6 @@ api.get("/api/portfolio", async (req) => {
     rows: await rows(uid),
     messages: await hub.messages(uid, (await users.profile(uid)).language),
     prefs: await hub.prefs(uid),
-    admin: admin(uid),
   };
 });
 api.post("/api/favorite", async (req, res) => {
@@ -293,48 +295,25 @@ api.post("/api/remove-result", async (req, res) => {
 let failed = 0,
   analysisMs = 0,
   gaps = 0;
-let cpuStart = process.cpuUsage(),
-  wall = performance.now(),
-  usage = 0;
-api.get("/api/system", async (req, res) => {
-  if (!admin(who(req))) return res.code(403).send({ error: "origin" });
-  const tracked = await needed();
-  const elapsed = performance.now() - wall;
-  if (elapsed > 500) {
-    const diff = process.cpuUsage(cpuStart);
-    usage = (diff.user + diff.system) / (elapsed * 10);
-    wall = performance.now();
-    cpuStart = process.cpuUsage();
-  }
-  return {
-    ...traffic,
-    cpu: usage,
-    ram: process.memoryUsage().rss / 1048576,
-    db:
-      Number(
-        (await db.one("SELECT pg_database_size(current_database()) AS bytes"))!
-          .bytes,
-      ) / 1048576,
-    analysisMs,
-    gaps,
-    failed,
-    stale: tracked.filter(
-      (s) =>
-        !markets.get(s)?.asOf ||
-        clock() - markets.get(s)!.asOf! >= 45 ||
-        markets.get(s)?.status !== "Live",
-    ).length,
-    tracked: tracked.length,
-  };
+api.post("/api/activity", async (req, res) => {
+  const uid = who(req);
+  if ((req.body as { uid?: number })?.uid !== uid)
+    return res.code(403).send({ error: "origin" });
+  if (diagnostics.enabled) await presence(db, uid);
+  return { ok: true };
 });
-async function send(uid: number, text: string) {
-  if ((await bot.info(uid)).telegram)
-    void bot
-      .send(uid, text)
-      .then((ok) => {
-        if (!ok) failed++;
-      })
-      .catch((e) => logFailure("Telegram send", e));
+async function send(uid: number, text: string, alert = true) {
+  if (!(await bot.info(uid)).telegram) {
+    if (alert) diagnostics.outcome(uid, "Skipped");
+    return;
+  }
+  void bot
+    .send(uid, text)
+    .then((ok) => {
+      if (!ok) failed++;
+      if (alert) diagnostics.outcome(uid, ok ? "Accepted" : "Failed");
+    })
+    .catch((e) => logFailure("Telegram send", e));
 }
 async function reports() {
   for (const uid of await hub.due(clock())) {
@@ -738,8 +717,10 @@ async function dispatch(uid: number, symbol: string, n: Notice) {
       n,
       !!symbol && !!(await store.read(uid, symbol))?.settings.muted,
     ))
-  )
+  ) {
+    diagnostics.outcome(uid, "Skipped");
     return;
+  }
   const lang = (await users.profile(uid)).language,
     v = localize(n, lang);
   for (const client of io.sockets.sockets.values())
@@ -919,6 +900,7 @@ function schedule(symbol: string) {
   void update(symbol)
     .catch((e) => {
       if (stopping) return;
+      diagnostics.phase(symbol, "Offline");
       logFailure("Market update", e);
       const reason =
         e instanceof Error && /^Nobitex HTTP [0-9]+$/.test(e.message)
@@ -947,6 +929,7 @@ async function update(symbol: string) {
   const now = clock() - 5;
   const batch = await data.collect(symbol, now);
   if (stopping || !available.includes(symbol)) return;
+  diagnostics.phase(symbol, batch.bars ? "Saving" : "History", batch.health);
   const price = batch.price;
   if (!batch.bars || !price) {
     if (price && clock() - now < 45)
@@ -986,6 +969,7 @@ async function update(symbol: string) {
   }
   const { bars, forming } = batch;
   await journal.record(bars, symbol);
+  diagnostics.phase(symbol, "Analysis");
   if (clock() - now >= 45) throw Error("Stale cycle");
   const ids = await participants(symbol);
   const existing = await Promise.all(ids.map((uid) => store.read(uid, symbol)));
@@ -1073,6 +1057,7 @@ async function update(symbol: string) {
     status: "Live",
     asOf: now,
   });
+  diagnostics.phase(symbol, "Saving");
   for (const [i, analysis] of results.entries()) {
     const { uid } = analysis;
     const outgoing = await db.transaction(async () => {
@@ -1100,6 +1085,7 @@ async function update(symbol: string) {
     });
     for (const item of outgoing) await dispatch(uid, symbol, item);
   }
+  diagnostics.phase(symbol, "Running", { analysisAt: Date.now() });
 }
 async function tick() {
   await reports();
@@ -1112,13 +1098,30 @@ async function tick() {
 const firstCatalog = discover();
 await app.listen(Number(PORT), HOST);
 void bot.poll();
+diagnostics.start(async () => ({
+  symbols: await needed(),
+  online: [
+    ...new Set<number>([...io.sockets.sockets.values()].map((s) => s.data.uid)),
+  ],
+  metrics: {
+    ...traffic,
+    gaps,
+    failed,
+    analysisMs,
+    polling: bot.pollingStatus(),
+  },
+}));
 const monitored = await store.monitored();
 for (const uid of await store.ids(initialPair)) {
   if (quiet(await hub.prefs(uid), clock())) continue;
   for (const symbol of monitored) {
     const work = await store.read(uid, symbol, false);
     if ((symbol === initialPair || work?.custom) && work?.settings.startup) {
-      await send(uid, i18n((await users.profile(uid)).language).t("bot.start"));
+      await send(
+        uid,
+        i18n((await users.profile(uid)).language).t("bot.start"),
+        false,
+      );
       break;
     }
   }
@@ -1161,6 +1164,7 @@ async function shutdown() {
   stopping = true;
   clearInterval(timer);
   clearInterval(catalogTimer);
+  diagnostics.stop();
   data.stop();
   bot.stop();
   io.engine.close();

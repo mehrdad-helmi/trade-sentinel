@@ -1,4 +1,4 @@
-import { Skeleton } from "./Skeleton";
+import { useActivity } from "./activity";
 import { mixed } from "./bidi";
 import { Line } from "./line";
 import { useEffect, useState, useRef, useCallback } from "react";
@@ -20,6 +20,7 @@ import { modes } from "../src/model";
 import { post, useCopy } from "./account";
 import { fmt } from "./tools";
 export function usePortfolio(uid: number) {
+  useActivity(uid);
   const { lang } = useCopy();
   const [data, set] = useState<Summary>(),
     [failed, fail] = useState(false);
@@ -515,57 +516,6 @@ export function Preferences({
           {saved && <span className="ok">{t("saved")}</span>}
         </form>
       </article>
-      {data.admin && <System />}
     </>
-  );
-}
-const fields = [
-  "cpu",
-  "ram",
-  "db",
-  "calls",
-  "mb",
-  "limited",
-  "stream",
-  "tracked",
-  "stale",
-  "analysisMs",
-  "gaps",
-  "failed",
-] as const;
-function System() {
-  const { t } = useCopy();
-  const [v, set] = useState<Record<string, number> | null>();
-  useEffect(() => {
-    const refresh = () =>
-      fetch("/api/system")
-        .then((r) => (r.ok ? r.json() : null))
-        .then(set)
-        .catch(() => set(null));
-    void refresh();
-    const timer = setInterval(refresh, 10000);
-    return () => clearInterval(timer);
-  }, []);
-  return (
-    <article>
-      <h3>{t("system")}</h3>
-      {v === undefined && <Skeleton label={t("app.loading")} />}
-      {v === null && (
-        <p className="bad">{t("account.requestFailedPleaseRetry")}</p>
-      )}
-      <div className="tiles">
-        {v &&
-          fields.map((k) => (
-            <div key={k}>
-              <small>{t(k)}</small>
-              <bdi dir="ltr">
-                {k === "stream"
-                  ? t(v[k] ? "app.live" : "app.paused")
-                  : fmt(v[k])}
-              </bdi>
-            </div>
-          ))}
-      </div>
-    </article>
   );
 }

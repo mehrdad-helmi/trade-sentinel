@@ -216,10 +216,6 @@ Stops and targets are percentage moves from entry. Zero disables either one. A g
 
 **Compare saved runs** lists your last 30 test summaries across all markets. Expand filters to inspect assumptions. Remove a row to delete it. Compare matching time periods. The curve begins at 100 and moves at trade exits. Mean return is the average net percentage. Profit factor divides gross winning returns by absolute losing returns after costs. Average win/loss compares their average sizes. Without losses the ratios are undefined.
 
-### System health for administrators
-
-Under **Settings**, review CPU, memory, database size and data freshness. Received traffic is the decoded public feed payload. Request, rate limit, missing history and failed Telegram alert counters cover this process lifetime. A disconnected stream can fall back to REST. Check stale market counts before relying on alerts.
-
 ## Trading walkthrough
 
 This fictional exercise shows how to check an idea without placing a trade. The numbers are examples, not current ETH levels or recommendations.

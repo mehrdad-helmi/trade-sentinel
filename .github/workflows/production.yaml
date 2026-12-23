@@ -34,7 +34,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec tsc
       - run: pnpm test
-      - run: pnpm exec vite build
+      - run: pnpm build
       - name: Validate deployment files
         run: |
           for f in ops/*.sh; do bash -n "$f"; done

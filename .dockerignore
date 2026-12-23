@@ -16,3 +16,8 @@ backups
 *.key
 *.pem
 release.env*
+
+!src/houston/*.sql
+dist-houston/
+output
+ops/grafana

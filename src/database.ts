@@ -5,12 +5,12 @@ import { Pool, type PoolClient, type QueryResultRow } from "pg";
 export class Database {
   private pool: Pool;
   private scope = new AsyncLocalStorage<PoolClient>();
-  constructor(url: string | undefined, schema = "public") {
+  constructor(url: string | undefined, schema = "public", max = 5) {
     if (!url) throw Error("DATABASE_URL is required");
     if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw Error("Invalid schema");
     this.pool = new Pool({
       connectionString: url,
-      max: 5,
+      max,
       connectionTimeoutMillis: 5000,
       options:
         "-c search_path=" +
@@ -58,17 +58,33 @@ export class Database {
       client.release(discard);
     }
   }
-  async initialize() {
+  async initialize(files = ["001.sql", "002.sql"]) {
     await this.transaction(async () => {
       await this.query("SELECT pg_advisory_xact_lock(753662304)");
+      const target = files[0].startsWith("houston/")
+        ? "administrator"
+        : "users";
+      const other = target === "users" ? "administrator" : "users";
+      if ((await this.one("SELECT to_regclass($1) existing", other))?.existing)
+        throw Error("Wrong database for " + target + " migrations");
       await this.query(
         "CREATE TABLE IF NOT EXISTS schema_versions(version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())",
       );
-      if (!(await this.one("SELECT 1 FROM schema_versions WHERE version=1"))) {
+      for (const [i, file] of files.entries()) {
+        if (
+          await this.one(
+            "SELECT 1 FROM schema_versions WHERE version=$1",
+            i + 1,
+          )
+        )
+          continue;
         await this.query(
-          await readFile(new URL("./001.sql", import.meta.url), "utf8"),
+          await readFile(new URL(file, import.meta.url), "utf8"),
         );
-        await this.query("INSERT INTO schema_versions(version) VALUES(1)");
+        await this.query(
+          "INSERT INTO schema_versions(version) VALUES($1)",
+          i + 1,
+        );
       }
     });
   }

@@ -14,7 +14,9 @@ Star markets to follow them across devices. The dashboard groups positions by qu
 
 Manual keeps fixed levels. Hybrid adjusts bands and volume to volatility. Adaptive also derives levels from the previous 24 closed hourly bars. Optional quote turnover and trend filters apply to all modes. The bilingual guide explains each control.
 
-System health is disabled by default. Only the authenticated account matching the optional CHITA_ADMIN_ID numeric user ID can open the system panel in Settings or request its metrics. Assign only an existing verified administrator account.
+## Operations
+
+[Houston](HOUSTON.md) is the standalone English diagnostics console. It uses its own administrator, Docker container and PostgreSQL database.
 
 ## Persian webfont
 
