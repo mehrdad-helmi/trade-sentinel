@@ -19,6 +19,8 @@ Use the [database setup procedure](PRODUCTION.md#postgresql) with `bash database
 - Use /opt/trade-sentinel-staging/.env.staging (0600) from .env.staging.example. The backend listens on 0.0.0.0:3000 inside Docker. PUBLIC_ORIGIN must be https://staging.chita.pro. ALLOW_SIGNUP=true opens registration. Set it to false after enrollment if desired. TELEGRAM_TOKEN stays empty unless you supply a separate staging bot. Never share production's polling token.
 - The daily PostgreSQL backup runs at 03:03 UTC from /etc/cron.d/trade-sentinel-staging. Backups and release history are local to staging. Copy encrypted backups off-host separately for disaster recovery.
 
+Staging reports aggregate metrics to the single Houston service over the internal `houston-reporting` Docker network. Configure the staging-only token and URL as described in [Houston operations](HOUSTON.md). Keep production ingestion credentials out of staging.
+
 ## Operator commands
 
 From the repository, compare the remote branch with the health response. To retry a failed release use the run ID for the current staging head.

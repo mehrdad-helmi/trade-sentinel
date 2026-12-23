@@ -10,6 +10,8 @@ const env: NodeJS.ProcessEnv = {
   ...process.env,
   POSTGRES_PASSWORD: gen(),
   HOUSTON_KEY: gen(),
+  HOUSTON_STAGING_TOKEN: gen(),
+  HOUSTON_STAGING_URL: "http://houston:3281/v1/staging",
   HOUSTON_INGEST_TOKEN: gen(),
   HOUSTON_SOURCE: "https://chita.pro",
   HOUSTON_ORIGIN: "https://houston.chita.pro",
@@ -84,8 +86,14 @@ try {
   await ready(db, ["pg_isready", "-h", "127.0.0.1", "-U", "postgres"]);
   for (const [name, password] of [
     ["chita", chitaPassword],
+    ["chita_staging", gen()],
     ["houston", houstonPassword],
   ]) {
+    if (name === "chita_staging")
+      env.STAGE_DATABASE_URL =
+        "postgresql://chita_staging:" +
+        password +
+        "@postgres:5432/chita_staging";
     execFileSync(
       "docker",
       ["exec", "-i", db, "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1"],
@@ -120,6 +128,7 @@ try {
     "houston:local-check",
     [
       "HOUSTON_SOURCE",
+      "HOUSTON_STAGING_TOKEN",
       "HOUSTON_INGEST_TOKEN",
       "HOUSTON_KEY",
       "HOUSTON_DATABASE_URL",
@@ -138,6 +147,23 @@ try {
   );
   await ready(c, ["node", "src/healthcheck.ts"]);
   console.log("Chita health OK");
+  env.PUBLIC_ORIGIN = "https://staging.chita.pro";
+  env.DATABASE_URL = env.STAGE_DATABASE_URL;
+  run(
+    ns + "-stage",
+    "stage",
+    "chita:houston-check",
+    [
+      "DATABASE_URL",
+      "PUBLIC_ORIGIN",
+      "HOUSTON_STAGING_TOKEN",
+      "HOUSTON_STAGING_URL",
+    ],
+    ["--memory=512m", "--cpus=0.5", "--read-only"],
+  );
+  await ready(ns + "-stage", ["node", "src/healthcheck.ts"]);
+  sql("chita_staging", "INSERT INTO users(username) VALUES('isolated')");
+
   sql("chita", "INSERT INTO users(username) VALUES('smoke')");
   await wait(13000);
   console.log(
@@ -152,6 +178,19 @@ try {
     !Number(sql("houston", "select count(*) from accounts"))
   )
     throw Error("Missing metrics or account");
+  if (
+    sql(
+      "houston",
+      "SELECT count(distinct service) FROM service_readings WHERE service IN ('staging','houston','postgres')",
+    ) !== "3" ||
+    sql(
+      "houston",
+      "SELECT count(*) FROM accounts WHERE username='isolated'",
+    ) !== "0" ||
+    sql("chita_staging", "SELECT count(*) FROM diagnostic_queue") !== "0"
+  )
+    throw Error("Staging reporting or isolation failed");
+  console.log("Service samples OK, staging account isolated");
   docker("stop", h);
   sql("chita", "INSERT INTO users(username) VALUES('during_gap')");
   await ready(c, ["node", "src/healthcheck.ts"]);

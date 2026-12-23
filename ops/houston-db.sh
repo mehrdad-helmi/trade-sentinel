@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Install with compose.houston.yaml in /opt/houston[-staging].
+# Install with compose.houston.yaml in /opt/houston.
 set -euo pipefail
 umask 077
 cd "$(dirname "$(realpath "$0")")"
 case "$PWD" in
  /opt/houston) db=houston ;;
- /opt/houston-staging) db=houston_staging ;;
  *) exit 2 ;;
 esac
 exec 8>operation.lock
@@ -31,9 +30,9 @@ CREATE ROLE $db LOGIN PASSWORD '$password' CONNECTION LIMIT 5;
 CREATE DATABASE $db OWNER $db;
 REVOKE ALL ON DATABASE $db FROM PUBLIC;
 SQL
- sed -i '/^HOUSTON_DATABASE_URL=$/d; /^HOUSTON_KEY=$/d; /^HOUSTON_INGEST_TOKEN=$/d' .env.houston
+ sed -i '/^HOUSTON_DATABASE_URL=$/d; /^HOUSTON_KEY=$/d; /^HOUSTON_INGEST_TOKEN=$/d; /^HOUSTON_STAGING_TOKEN=$/d' .env.houston
  printf '\nHOUSTON_DATABASE_URL=postgresql://%s:%s@postgres:5432/%s\n' "$db" "$password" "$db" >> .env.houston
- for name in HOUSTON_KEY HOUSTON_INGEST_TOKEN; do
+ for name in HOUSTON_KEY HOUSTON_INGEST_TOKEN HOUSTON_STAGING_TOKEN; do
   grep -q "^$name=." .env.houston || printf '%s=%s\n' "$name" "$(openssl rand -hex 32)" >> .env.houston
  done
  chmod 600 .env.houston

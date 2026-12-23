@@ -5,7 +5,6 @@ umask 077
 cd "$(dirname "$(realpath "$0")")"
 case "$PWD" in
  /opt/houston) project=houston; network=chita-production-db; port=3280 ;;
- /opt/houston-staging) project=houston-staging; network=chita-staging-db; port=3282 ;;
  *) exit 2 ;;
 esac
 exec 9>release.lock

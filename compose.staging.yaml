@@ -12,7 +12,7 @@ services:
       UV_THREADPOOL_SIZE: "2"
     volumes:
       - monitor:/app/data:ro
-    networks: [default, database]
+    networks: [default, database, reporting]
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
     read_only: true
@@ -35,6 +35,9 @@ volumes:
     name: trade-sentinel-staging_monitor
 
 networks:
+  reporting:
+    external: true
+    name: houston-reporting
   database:
     external: true
     name: chita-staging-db

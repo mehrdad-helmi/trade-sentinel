@@ -81,9 +81,34 @@ export async function deliverBatch(
     );
   return batch.more;
 }
+// Only the aggregate counts and resource readings may leave staging.
+export async function publishStaging(
+  url: string,
+  token: string,
+  { at, metrics }: Reading,
+) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer " + token,
+    },
+    body: JSON.stringify({ at, metrics }),
+    redirect: "error",
+    signal: AbortSignal.timeout(4000),
+  });
+  if (res.status !== 204) throw Error("Staging sample rejected");
+}
 export function publisher(db: Database) {
-  const url = process.env.HOUSTON_INGEST,
-    token = process.env.HOUSTON_INGEST_TOKEN;
+  const staging =
+    process.env.PUBLIC_ORIGIN === "https://staging.chita.pro" ||
+    !!process.env.HOUSTON_STAGING_URL;
+  const url = staging
+      ? process.env.HOUSTON_STAGING_URL
+      : process.env.HOUSTON_INGEST,
+    token = staging
+      ? process.env.HOUSTON_STAGING_TOKEN
+      : process.env.HOUSTON_INGEST_TOKEN;
   if (url && (!token || token.length < 32 || !/^https?:\/\//.test(url)))
     throw Error("Missing Houston service credential");
   const market = new Map<string, Market>();
@@ -168,7 +193,7 @@ export function publisher(db: Database) {
     }
   }
   function outcome(uid: number, result: "Accepted" | "Failed" | "Skipped") {
-    if (!url) return;
+    if (!url || staging) return;
     void changeHealth(db, (state) => {
       const incident = delivery(state, Date.now(), result);
       const event: EventData = { type: "send", uid, result };
@@ -209,13 +234,15 @@ export function publisher(db: Database) {
             ) / 1048576;
           checked = at;
         }
-        const backlog = await db.one<{
-          n: number;
-          size: number;
-          oldest: Date | null;
-        }>(
-          "SELECT count(*)::int n,pg_total_relation_size('diagnostic_queue')::float8 size,(SELECT recorded FROM diagnostic_queue ORDER BY seq LIMIT 1) oldest FROM diagnostic_queue",
-        );
+        const backlog = staging
+          ? { n: 0, size: 0, oldest: null }
+          : await db.one<{
+              n: number;
+              size: number;
+              oldest: Date | null;
+            }>(
+              "SELECT count(*)::int n,pg_total_relation_size('diagnostic_queue')::float8 size,(SELECT recorded FROM diagnostic_queue ORDER BY seq LIMIT 1) oldest FROM diagnostic_queue",
+            );
         const reading: Reading = {
           at,
           online,
@@ -234,6 +261,11 @@ export function publisher(db: Database) {
             stale: markets.filter((m) => !m.running).length,
           },
         };
+        if (staging) {
+          await publishStaging(url!, token!, reading);
+          acknowledged = Date.now();
+          return;
+        }
         await changeHealth(db, (s) => evaluate(s, reading));
         latest = reading;
         void drain();
@@ -243,24 +275,25 @@ export function publisher(db: Database) {
         sampling = false;
       }
     }
-    void changeHealth(db, () => [])
-      .then(async () => {
-        let after = 0;
-        for (;;) {
-          const rows = await db.all<{ id: number }>(
-            `WITH page AS (
+    if (!staging)
+      void changeHealth(db, () => [])
+        .then(async () => {
+          let after = 0;
+          for (;;) {
+            const rows = await db.all<{ id: number }>(
+              `WITH page AS (
  SELECT id,username,chat,registered_at,last_active FROM users LEFT JOIN user_presence ON uid=id WHERE id>$1 ORDER BY id LIMIT 250 FOR UPDATE OF users),
  added AS (INSERT INTO diagnostic_queue(payload) SELECT jsonb_build_object('type','account','uid',id,
  'username',coalesce(username,''),'linked',chat IS NOT NULL,'registered',floor(extract(epoch FROM registered_at)*1000),
  'active',floor(extract(epoch FROM last_active)*1000)) FROM page)
  SELECT id FROM page ORDER BY id`,
-            after,
-          );
-          if (rows.length < 250) break;
-          after = rows.at(-1)!.id;
-        }
-      })
-      .catch(() => console.warn("Account refresh unavailable"));
+              after,
+            );
+            if (rows.length < 250) break;
+            after = rows.at(-1)!.id;
+          }
+        })
+        .catch(() => console.warn("Account refresh unavailable"));
     void sample();
     timer = setInterval(sample, 10000);
   }
@@ -268,7 +301,7 @@ export function publisher(db: Database) {
     phase,
     start,
     outcome,
-    enabled: !!url,
+    enabled: !!url && !staging,
     stop: () => clearInterval(timer),
   };
 }

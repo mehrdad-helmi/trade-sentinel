@@ -20,4 +20,4 @@
 | Install prompt, icons, manifest and offline shell | `web/install.tsx`, `web/public/`, `web/build.mjs`, `web/sw.js` |
 | Portfolio, watchlist, notification inbox and saved runs | `src/portfolio.ts`, `src/center.ts`, `web/portfolio.tsx` |
 | Sparklines and equity curve | `web/line.tsx` |
-| Houston service, health reporting and admin UI | `src/houston/`, `houston/`, [operations](../HOUSTON.md) |
+| Houston service, container metrics and admin UI | `src/houston/`, `houston/`, `ops/houston-stats.py`, [operations](../HOUSTON.md) |

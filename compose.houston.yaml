@@ -7,7 +7,9 @@ services:
       NODE_ENV: production
     ports:
       - "127.0.0.1:${HOUSTON_PORT:-3280}:3280"
-    networks: [default, database]
+    networks: [default, database, reporting]
+    volumes:
+      - ./metrics:/run/houston:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges=true]
@@ -23,6 +25,9 @@ services:
       start_period: 10s
       retries: 3
 networks:
+  reporting:
+    external: true
+    name: houston-reporting
   database:
     external: true
     name: ${HOUSTON_NETWORK:-chita-production-db}

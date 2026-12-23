@@ -9,7 +9,8 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import type { Database } from "../database.ts";
 import { adminAccess, sameSecret } from "./auth.ts";
-import { packet } from "./contract.ts";
+import { serviceHistory, recordService } from "./services.ts";
+import { stagingSample, packet } from "./contract.ts";
 import { ingest, overview, details } from "./store.ts";
 
 class HoustonModule {}
@@ -20,6 +21,10 @@ const credentials = z.strictObject({
   code: z.string().max(64),
 });
 const params = z.object({
+  database: z.enum(["chita", "chita_staging", "houston"]).optional(),
+  service: z
+    .enum(["production", "staging", "houston", "postgres"])
+    .default("production"),
   page: z.enum(["users", "telegram", "incidents", "market", "daily", "system"]),
   q: z.string().max(128).default(""),
   offset: z.coerce.number().int().min(0).max(10000000).default(0),
@@ -35,6 +40,7 @@ export async function applications(
     key: string;
     token: string;
     source?: string;
+    stagingToken?: string;
     staticFiles?: boolean;
   },
 ) {
@@ -44,6 +50,9 @@ export async function applications(
   if (
     origin !== url.origin ||
     (!secure && !["localhost", "127.0.0.1"].includes(url.hostname)) ||
+    (!!options.stagingToken &&
+      (options.stagingToken.length < 32 ||
+        sameSecret(options.stagingToken, token))) ||
     token.length < 32
   )
     throw Error("Invalid Houston configuration");
@@ -71,11 +80,21 @@ export async function applications(
   const { app, api } = await create(false);
   const { app: receiver, api: privateApi } = await create(true);
   privateApi.addHook("onRequest", async (req, res) => {
+    const expected =
+      req.routeOptions.url === "/v1/staging" ? options.stagingToken : token;
     if (
+      !expected ||
       req.headers.origin ||
-      !sameSecret(req.headers.authorization ?? "", "Bearer " + token)
+      !sameSecret(req.headers.authorization ?? "", "Bearer " + expected)
     )
       return res.code(401).send();
+  });
+  privateApi.post("/v1/staging", { bodyLimit: 8192 }, async (req, res) => {
+    const result = stagingSample.safeParse(req.body);
+    if (!result.success || Math.abs(result.data.at - Date.now()) > 45000)
+      return res.code(400).send();
+    await recordService(db, "staging", result.data);
+    return res.code(204).send();
   });
   privateApi.post("/v1/diagnostics", async (req, res) => {
     const parsed = packet.safeParse(req.body);
@@ -172,7 +191,17 @@ export async function applications(
   api.get("/api/details", async (req, res) => {
     const parsed = params.safeParse(req.query);
     if (!parsed.success) return res.code(400).send();
-    const { page, q, offset, days } = parsed.data;
+    const { page, q, offset, days, service, database } = parsed.data;
+    if (database && service !== "postgres") return res.code(400).send();
+    if (service !== "production") {
+      if (page !== "system" && page !== "daily") return res.code(400).send();
+      return serviceHistory(
+        db,
+        service,
+        page === "daily" ? 365 : days,
+        database,
+      );
+    }
     return details(db, page, q, offset, days);
   });
   api.get("/healthz", async () => {

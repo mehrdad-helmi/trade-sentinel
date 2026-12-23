@@ -21,11 +21,17 @@ const market = z.strictObject({
   fresh: z.boolean(),
   running: z.boolean(),
 });
-export const metrics = z.strictObject({
+const system = z.strictObject({
   cpu: z.number(),
   ram: z.number(),
   db: z.number(),
   dbAt: timestamp,
+  cpuPct: z.number().nullable(),
+  memoryPct: z.number().nullable(),
+  memoryLimit: z.number().nullable(),
+  uptime: z.number(),
+});
+export const metrics = system.extend({
   queueMiB: z.number(),
   oldest: timestamp.nullable(),
   acknowledged: timestamp.nullable(),
@@ -38,13 +44,85 @@ export const metrics = z.strictObject({
   analysisMs: z.number(),
   gaps: z.number(),
   failed: z.number(),
-  cpuPct: z.number().nullable(),
-  memoryPct: z.number().nullable(),
-  memoryLimit: z.number().nullable(),
-  uptime: z.number(),
   polling: z.enum(["Disabled", "Waiting", "Connected", "Failed"]),
   queue: z.number(),
 });
+export type SystemMetrics = z.infer<typeof system>;
+export type HoustonMetrics = SystemMetrics & {
+  open: number;
+  pending: number;
+  connections: number;
+  latencyMs: number;
+  incoming: number | null;
+};
+export const stagingSample = z.strictObject({
+  at: timestamp,
+  metrics,
+});
+export type StagingSample = z.infer<typeof stagingSample>;
+const counter = z.number().nonnegative();
+const container = z.strictObject({
+  state: z.enum([
+    "healthy",
+    "starting",
+    "unhealthy",
+    "unknown",
+    "restarting",
+    "paused",
+    "created",
+    "removing",
+    "missing",
+    "exited",
+    "dead",
+  ]),
+  restarts: counter.optional(),
+  started: z.string().datetime().optional(),
+  cores: counter.optional(),
+  cpuPct: counter.optional(),
+  memory: counter.optional(),
+  cap: counter.nullable().optional(),
+  rx: counter.optional(),
+  tx: counter.optional(),
+  reads: counter.optional(),
+  writes: counter.optional(),
+  tasks: counter.optional(),
+});
+export const snapshot = z.strictObject({
+  at: timestamp,
+  rows: z.strictObject({
+    production: container,
+    staging: container,
+    houston: container,
+    postgres: container,
+  }),
+});
+export type Snapshot = z.infer<typeof snapshot>;
+export type Service = keyof Snapshot["rows"];
+export type DatabaseStats = {
+  name: "chita" | "chita_staging" | "houston";
+  connections: number;
+  commits: number;
+  rollbacks: number;
+  hits: number;
+  reads: number;
+  deadlocks: number;
+  temp: number;
+  reset: string | null;
+};
+export type PostgresMetrics = {
+  cpuPct: number | null;
+  memoryPct: number | null;
+  latencyMs: number;
+  connections: number;
+  limit: number;
+  databases: DatabaseStats[];
+  snapshot: Snapshot | null;
+};
+export type ServiceSamples = {
+  postgres?: { at: number; metrics: PostgresMetrics };
+  staging?: StagingSample;
+  houston?: { at: number; metrics: HoustonMetrics };
+};
 export const reading = z.strictObject({
   at: timestamp,
   metrics,

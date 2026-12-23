@@ -109,10 +109,12 @@ function Houston() {
           <h1>{page === "Overview" ? "System overview" : page}</h1>
           <button className="refresh" onClick={() => refresh(version + 1)}>
             <RefreshCw size={15} />
-            {data?.sample
-              ? "Sampled " +
-                new Date(data.sample.at).toLocaleTimeString("en-GB")
-              : "Refresh"}
+            {page === "System" && data
+              ? "Refreshed " + new Date(data.now).toLocaleTimeString("en-GB")
+              : data?.sample
+                ? "Sampled " +
+                  new Date(data.sample.at).toLocaleTimeString("en-GB")
+                : "Refresh"}
           </button>
         </div>
         {error ? (
@@ -121,7 +123,7 @@ function Houston() {
           </div>
         ) : !data ? (
           <p role="status">Connecting to Houston…</p>
-        ) : !data.sample ? (
+        ) : page === "System" ? null : !data.sample ? (
           <div className="banner">
             Waiting for the first Chita sample. Live status is unknown.
           </div>

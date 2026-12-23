@@ -1,3 +1,10 @@
+import {
+  monitorHouston,
+  recordService,
+  serviceHistory,
+} from "../src/houston/services.ts";
+import { publishStaging } from "../src/houston/publisher.ts";
+import { snapshot } from "../src/houston/contract.ts";
 import { it, expect, onTestFinished, vi } from "vitest";
 import { randomUUID, randomBytes } from "node:crypto";
 import { testDatabase } from "./database.ts";
@@ -59,7 +66,7 @@ const data = (at = Date.now()): Reading => ({
     acknowledged: null,
   },
 });
-const houston = () => testDatabase(["houston/001.sql"]);
+const houston = () => testDatabase(["houston/001.sql", "houston/002.sql"]);
 let sequence = 0;
 function event(data: EventData, at = Date.now()) {
   return { id: randomUUID(), seq: String(++sequence), data, at };
@@ -217,7 +224,9 @@ it("isolates private ingestion and enforces a single administrator, TOTP and sin
   await expect(
     auth.provision(username, password, otp.secret.base32, otp.generate()),
   ).rejects.toThrow();
+  const stage = token();
   const { app, receiver } = await applications(db, {
+    stagingToken: stage,
     origin,
     key,
     token: secret,
@@ -271,6 +280,31 @@ it("isolates private ingestion and enforces a single administrator, TOTP and sin
       })
     ).statusCode,
   ).toBe(400);
+  const sample = data();
+  const upload = async (key: string, payload: object, path = "/v1/staging") =>
+    (
+      await priv.inject({
+        method: "POST",
+        url: path,
+        payload,
+        headers: { authorization: "Bearer " + key },
+      })
+    ).statusCode;
+  const safe = { at: sample.at, metrics: sample.metrics };
+  expect(await upload(stage, req.payload, "/v1/diagnostics")).toBe(401);
+  expect(await upload(secret, safe)).toBe(401);
+  expect(await upload(stage, sample)).toBe(400);
+  expect(
+    await upload(stage, {
+      ...safe,
+      metrics: { ...safe.metrics, username: "should-not-cross" },
+    }),
+  ).toBe(400);
+  expect(await upload(stage, { ...safe, at: 1 })).toBe(400);
+  expect(await upload(stage, safe)).toBe(204);
+  expect(await upload(stage, safe)).toBe(204);
+  expect((await overview(db)).services.staging).toEqual(safe);
+  expect(await db.all("SELECT * FROM service_readings")).toHaveLength(1);
   const login = {
     method: "POST" as const,
     url: "/api/login",
@@ -292,6 +326,20 @@ it("isolates private ingestion and enforces a single administrator, TOTP and sin
   const read = () =>
     api.inject({ url: "/api/overview", headers: { ...headers, cookie } });
   expect((await read()).statusCode).toBe(200);
+  for (const params of [
+    "service=staging&page=users",
+    "service=staging&page=system&database=chita",
+    "service=unknown&page=daily",
+  ]) {
+    expect(
+      (
+        await api.inject({
+          url: "/api/details?" + params,
+          headers: { ...headers, cookie },
+        })
+      ).statusCode,
+    ).toBe(400);
+  }
   const started = await Promise.all([
     auth.begin(username, password, codes[0]),
     auth.begin(username, password, codes[0]),
@@ -396,9 +444,9 @@ it("does not send during replay and retries Telegram failures without duplicate 
 
 it("rejects an accidental cross-service migration", async () => {
   const db = await testDatabase();
-  await expect(db.initialize(["houston/001.sql"])).rejects.toThrow(
-    "Wrong database",
-  );
+  await expect(
+    db.initialize(["houston/001.sql", "houston/002.sql"]),
+  ).rejects.toThrow("Wrong database");
   const other = await houston();
   await expect(other.initialize()).rejects.toThrow("Wrong database");
 });
@@ -422,4 +470,81 @@ it("retains open incidents and account removals when publishing is disabled", as
     "SELECT payload->>'type' AS kind FROM diagnostic_queue ORDER BY seq",
   );
   expect(events.map((e) => e.kind)).toEqual(["account", "removed", "account"]);
+});
+
+it("sends no account IDs, individual market readings or events from staging", async () => {
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", send);
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const sample = data();
+  await publishStaging("http://invalid/v1/staging", "token", sample);
+  expect(JSON.parse(String(send.mock.calls[0][1]?.body))).toEqual({
+    at: sample.at,
+    metrics: sample.metrics,
+  });
+});
+it("keeps stage, production, Houston, server and individual database histories isolated", async () => {
+  const db = await houston(),
+    prod = data(),
+    stage = data();
+  stage.metrics.cpuPct = 22;
+  const row = { state: "healthy", cpuPct: 13, memory: 100, cap: 400 };
+  const host = snapshot.parse({
+    at: Date.now(),
+    rows: { staging: row, production: row, houston: row, postgres: row },
+  });
+  await ingest(db, {
+    version: 1,
+    source: "local",
+    more: false,
+    sample: prod,
+    events: [],
+  });
+  await recordService(db, "staging", { at: stage.at, metrics: stage.metrics });
+  await monitorHouston(db, async () => host)();
+  const result = await overview(db);
+  expect(result.services.postgres?.metrics).toMatchObject({
+    cpuPct: 13,
+    memoryPct: 25,
+  });
+  expect(result.services.houston?.metrics.incoming).toBeCloseTo(prod.at);
+  expect(result.sample?.metrics.cpuPct).toBe(54);
+  expect(result.services.staging?.metrics.cpuPct).toBe(22);
+  await db.query(
+    "INSERT INTO service_readings VALUES ('db-chita_staging',now(),$1)",
+    { size: 67, hits: 97, connections: 4 },
+  );
+  await maintain(db);
+  await maintain(db);
+  for (const n of [1, 7, 30]) {
+    expect((await serviceHistory(db, "staging", n))[0].cpu).toBe(22);
+    expect((await serviceHistory(db, "postgres", n))[0].cpu).toBe(13);
+    expect(
+      (await serviceHistory(db, "postgres", n, "chita_staging"))[0].size,
+    ).toBe(67);
+  }
+  expect((await serviceHistory(db, "staging", 365))[0].totals).toMatchObject({
+    samples: 1,
+    cpu: 22,
+  });
+  expect(
+    (await serviceHistory(db, "postgres", 365, "chita_staging"))[0].totals
+      .connections,
+  ).toBe(4);
+});
+it("aggregates old service readings before expiring them and allows an unavailable host sampler", async () => {
+  const db = await houston();
+  await recordService(db, "staging", {
+    at: Date.now() - 32 * 86400000,
+    metrics: data().metrics,
+  });
+  await monitorHouston(db, async () => null)();
+  await maintain(db);
+  expect((await overview(db)).services.postgres?.metrics.cpuPct).toBeNull();
+  expect((await overview(db)).services.staging).toBeUndefined();
+  expect(await serviceHistory(db, "staging", 365)).toHaveLength(1);
 });

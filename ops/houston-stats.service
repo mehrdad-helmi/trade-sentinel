@@ -1,0 +1,20 @@
+[Unit]
+Description=Houston container resource sampling
+After=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/houston
+ExecStart=/usr/bin/python3 -I -B /opt/houston/houston-stats.py
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/opt/houston/metrics
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

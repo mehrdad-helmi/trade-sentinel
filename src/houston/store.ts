@@ -1,3 +1,4 @@
+import { maintainServices, serviceSamples } from "./services.ts";
 import type { Database } from "../database.ts";
 import type { Packet, Reading, Transition } from "./contract.ts";
 
@@ -131,6 +132,7 @@ export async function ingest(db: Database, batch: Packet) {
 const day = "(now() AT TIME ZONE 'Asia/Tehran')::date";
 export async function maintain(db: Database) {
   await db.transaction(async () => {
+    await maintainServices(db);
     // Include missed days after outages and recompute a partial day on restart.
     const from = await db.one<{ n: number }>(
       `SELECT greatest(1,coalesce(${day}-max(day),365))::int n FROM daily`,
@@ -196,6 +198,7 @@ export async function overview(db: Database) {
  (SELECT count(distinct uid) FROM activity WHERE day>=${day}-29)::int monthly FROM accounts`);
   return {
     sample,
+    services: await serviceSamples(db),
     incidents,
     users,
     telegram,
